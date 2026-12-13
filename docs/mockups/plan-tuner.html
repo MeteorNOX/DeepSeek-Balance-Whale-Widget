@@ -1,0 +1,235 @@
+<!doctype html><meta charset="utf-8">
+<title>额度气泡 · 可视化调节</title>
+<style>
+  :root{--bg:#171b27;--panel:#20263a;--line:#2f3752;--ink:#e6eaf5;--dim:#8d97b3;--accent:#4f7cff}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(160deg,#151926,#1e2438 55%,#262d45);color:var(--ink);font:13px/1.5 system-ui,"Microsoft YaHei",sans-serif;display:flex;min-height:100vh}
+  aside{width:300px;flex:0 0 auto;background:var(--panel);border-right:1px solid var(--line);padding:16px 16px 28px;overflow:auto}
+  h1{font-size:14px;margin:0 0 2px;letter-spacing:.04em}
+  .sub{color:var(--dim);font-size:11.5px;margin-bottom:14px}
+  .grp{border-top:1px solid var(--line);padding:12px 0 4px}
+  .grp h2{font-size:11px;letter-spacing:.14em;color:var(--dim);margin:0 0 10px;font-weight:600;text-transform:uppercase}
+  label.row{display:grid;grid-template-columns:88px 1fr 52px;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;color:#c8d0e6}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .val{font:600 11.5px/1 ui-monospace,monospace;color:#9fb2ff;text-align:right}
+  main{flex:1;padding:18px 22px 30px;overflow:auto}
+  .bar{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+  .bar b{font-size:13px}
+  .hint{color:var(--dim);font-size:11.5px}
+  .stage{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start}
+  .cell{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .cell .cap{font-size:11.5px;color:var(--dim)}
+  .bub{position:relative}
+  .bub svg{position:absolute;inset:0;width:100%;height:100%}
+  .card{position:absolute;transform-origin:center;display:flex;align-items:center;justify-content:center}
+  button{background:#2c3348;border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:5px 10px;font-size:12px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  .vsep{width:1px;height:18px;background:var(--line)}
+</style>
+<body>
+<aside>
+  <h1>额度气泡 · 调节器</h1>
+  <div class="sub">拖动滑块，右边三种挂件宽度会同时变化（同一套比例，验证自适应）</div>
+
+  <div class="grp"><h2>气泡</h2>
+    <label class="row"><span>主预览宽</span><input id="w" type="range" min="200" max="560" step="4" value="364"><span class="val" id="wv"></span></label>
+    <label class="row"><span>形状</span><input id="shape" type="range" min="0" max="1" step="1" value="0"><span class="val" id="shapev"></span></label>
+  </div>
+
+  <div class="grp"><h2>主环（最满的窗口）</h2>
+    <label class="row"><span>直径</span><input id="ring" type="range" min="120" max="300" step="2" value="286"><span class="val" id="ringv"></span></label>
+    <label class="row"><span>环粗</span><input id="thick" type="range" min="18" max="46" step="1" value="36"><span class="val" id="thickv"></span></label>
+    <label class="row"><span>数字字号</span><input id="numf" type="range" min="40" max="110" step="1" value="74"><span class="val" id="numfv"></span></label>
+  </div>
+
+  <div class="grp"><h2>右侧两条</h2>
+    <label class="row"><span>条粗</span><input id="barh" type="range" min="10" max="60" step="1" value="50"><span class="val" id="barhv"></span></label>
+    <label class="row"><span>标签字号</span><input id="labf" type="range" min="18" max="46" step="1" value="46"><span class="val" id="labfv"></span></label>
+    <label class="row"><span>数字字号</span><input id="valf" type="range" min="28" max="72" step="1" value="48"><span class="val" id="valfv"></span></label>
+    <label class="row"><span>两条间距</span><input id="rowgap" type="range" min="0" max="60" step="1" value="11"><span class="val" id="rowgapv"></span></label>
+  </div>
+
+  <div class="grp"><h2>整体</h2>
+    <label class="row"><span>主环↔右列</span><input id="colgap" type="range" min="0" max="60" step="1" value="38"><span class="val" id="colgapv"></span></label>
+    <label class="row"><span>垂直留白</span><input id="pad" type="range" min="-40" max="40" step="1" value="-13"><span class="val" id="padv"></span></label>
+    <label class="row"><span>左右位置</span><input id="shiftX" type="range" min="-60" max="60" step="1" value="-16"><span class="val" id="shiftXv"></span></label>
+    <label class="row"><span>上下位置</span><input id="shiftY" type="range" min="-60" max="60" step="1" value="-5"><span class="val" id="shiftYv"></span></label>
+    <label class="row"><span>整体缩放</span><input id="scale" type="range" min="60" max="130" step="1" value="98"><span class="val" id="scalev"></span></label>
+  </div>
+
+  <div class="grp"><h2>导出</h2>
+    <label class="row" style="grid-template-columns:1fr;gap:6px"><button id="copy">复制参数 JSON</button></label>
+    <div class="sub" style="margin:4px 0 6px">键名与插件一致（PLAN_VIS）⇒ 整段 JSON 直接写进 localStorage['dshw-plan-vis'] 即可生效</div>
+    <pre id="dump" style="margin:0;font:11px/1.5 ui-monospace,monospace;color:#9fb2ff;background:#161b28;border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-all"></pre>
+  </div>
+
+  <div class="grp"><h2>时间指示（已过天数）</h2>
+    <label class="row"><span>显示时间</span><input id="showTime" type="range" min="0" max="1" step="1" value="1"><span class="val" id="showTimev"></span></label>
+    <label class="row"><span>时间环粗细</span><input id="timeThick" type="range" min="2" max="16" step="1" value="10"><span class="val" id="timeThickv"></span></label>
+    <label class="row"><span>时间刻度宽</span><input id="tickW" type="range" min="0" max="10" step="1" value="5"><span class="val" id="tickWv"></span></label>
+    <label class="row"><span>时间条高</span><input id="timeBarH" type="range" min="0" max="12" step="1" value="0"><span class="val" id="timeBarHv"></span></label>
+    <label class="row"><span>节奏徽标</span><input id="showPace" type="range" min="0" max="1" step="1" value="0"><span class="val" id="showPacev"</span></label>
+  </div>
+
+  <div class="grp"><h2>数据</h2>
+    <label class="row"><span>5h 用量</span><input id="p1" type="range" min="0" max="100" step="1" value="62"><span class="val" id="p1v"></span></label>
+    <label class="row"><span>5h 已过</span><input id="e1" type="range" min="0" max="100" step="1" value="78"><span class="val" id="e1v"></span></label>
+    <label class="row"><span>周 用量</span><input id="p2" type="range" min="0" max="100" step="1" value="31"><span class="val" id="p2v"></span></label>
+    <label class="row"><span>周 已过</span><input id="e2" type="range" min="0" max="100" step="1" value="43"><span class="val" id="e2v"></span></label>
+    <label class="row"><span>月 用量</span><input id="p3" type="range" min="0" max="100" step="1" value="87"><span class="val" id="p3v"></span></label>
+    <label class="row"><span>月 已过</span><input id="e3" type="range" min="0" max="100" step="1" value="61"><span class="val" id="e3v"></span></label>
+  </div>
+</aside>
+
+<main>
+  <div class="bar">
+    <b>同一组参数，三种挂件宽度</b>
+    <span class="hint">所有尺寸都以 u = 挂件宽/1026 为单位 ⇒ 挂件变大变小，卡片等比缩放；溢出时自动缩到框内</span>
+  </div>
+  <div class="stage" id="stage"></div>
+</main>
+
+<script>
+const BIG_D = "M 827 248 A 373 232 0 1 0 81 246 A 373 232 0 0 0 301 465 A 57 32 10 0 0 413 484 A 373 232 0 0 0 827 248 Z";
+const ROUND_D = "M 146 15 H 762 A 65 65 0 0 1 827 80 V 414 A 65 65 0 0 1 762 479 H 146 A 65 65 0 0 1 81 414 V 80 A 65 65 0 0 1 146 15 Z";
+const IDS = ["w","shape","ring","thick","numf","barh","labf","valf","rowgap","colgap","pad","scale","shiftX","shiftY","showTime","timeThick","tickW","timeBarH","showPace","p1","e1","p2","e2","p3","e3"];
+const TIME_COL = "#5b7cff";
+function vals(){ const o={}; IDS.forEach(function(id){ const el=document.getElementById(id); o[id]= el?Number(el.value):0; }); return o; }
+function unit(id,v){
+  if(id==="shape") return v? "圆角矩形":"经典椭圆";
+  if(id==="scale") return v+"%";
+  if(id==="shiftX") return v? (v>0?"右 ":"左 ")+Math.abs(v)+"u" : "居中";
+  if(id==="shiftY") return v? (v>0?"下 ":"上 ")+Math.abs(v)+"u" : "居中";
+  if(id==="w") return v+"px";
+  if(id==="showTime"||id==="showPace") return v? "开":"关";
+  if(id==="timeBarH") return v? v+"u":"隐藏";
+  if(id==="tickW") return v? v+"u":"无";
+  return v+"u";
+}
+function labels(){ IDS.forEach(function(id){ const el=document.getElementById(id+"v"); if(el) el.textContent=unit(id,Number(document.getElementById(id).value)); }); }
+function col(p){ return p>=85? "#e0433f" : p>=60? "#e0a23f" : "#2f9e63"; }
+function monthScore(p){ const v=Math.round(p*0.3*10)/10; return String(v).replace(/\.0$/,""); }
+function pace(used,elapsed){
+  const d=used-elapsed;
+  if(Math.abs(d)<5) return {t:"节奏正常",c:TIME_COL};
+  return d>0? {t:"超前 "+Math.round(d)+"pt",c:"#d94a46"} : {t:"省 "+Math.round(-d)+"pt",c:"#2f9e63"};
+}
+function bubbleSvg(shape){
+  let out='<svg viewBox="0 0 1026 700" preserveAspectRatio="none"><path fill="#fff" stroke="#203170" stroke-width="18" stroke-linejoin="round" stroke-linecap="round" d="'+(shape?ROUND_D:BIG_D)+'"/>';
+  if(!shape) out+='<ellipse cx="352" cy="561" rx="37.5" ry="26" fill="#fff" stroke="#203170" stroke-width="18"/><ellipse cx="442" cy="646" rx="24.5" ry="18" fill="#fff" stroke="#203170" stroke-width="18"/>';
+  return out+"</svg>";
+}
+function ringMask(innerPct, outerPct){
+  const m='radial-gradient(closest-side at 50% 50%,transparent 0 '+innerPct+'%,#000 '+(innerPct+0.6)+'%,#000 '+outerPct+'%,transparent '+(outerPct+0.6)+'% 100%)';
+  return '-webkit-mask:'+m+';mask:'+m;
+}
+function arcRing(innerU, outerU, ringU, pct, color){
+  const h=ringU/2;
+  const a=Math.max(0, innerU/h*100), b=Math.min(100, outerU/h*100);
+  return '<div style="position:absolute;inset:0;border-radius:50%;background:conic-gradient(from -90deg,'+color+' 0 '+pct+'%,rgba(120,135,170,.15) '+pct+'% 100%);'+ringMask(a,b.toFixed(2))+'"></div>';
+}
+function svgArc(D, r, sw, pct, color, track){
+  const C=2*Math.PI*r;
+  const len=C*Math.min(100,Math.max(0,pct))/100;
+  return '<circle cx="'+(D/2)+'" cy="'+(D/2)+'" r="'+r+'" fill="none" stroke="'+track+'" stroke-width="'+sw+'"/>'+
+         '<circle cx="'+(D/2)+'" cy="'+(D/2)+'" r="'+r+'" fill="none" stroke="'+color+'" stroke-width="'+sw+'"'+
+         ' stroke-linecap="round" stroke-dasharray="'+len.toFixed(2)+' '+(C-len+0.01).toFixed(2)+'"'+
+         ' transform="rotate(-90 '+(D/2)+' '+(D/2)+')"/>';
+}
+function ringHtml(g,S,pct,elapsed,win,left,c){
+  const D=S.ring, gap=4, tT=S.showTime? S.timeThick : 0;
+  const rT=D/2-tT/2, rQ=D/2-(tT? tT+gap : 0)-S.thick/2;
+  let svg='';
+  if(S.showTime) svg+=svgArc(D,rT,tT,elapsed,TIME_COL,'rgba(120,135,170,.15)');
+  svg+=svgArc(D,rQ,S.thick,pct,c,'rgba(120,135,170,.16)');
+  const hole=D-2*((tT? tT+gap:0)+S.thick);
+  return '<div style="position:relative;width:'+g(D)+';height:'+g(D)+';flex:0 0 auto">'+
+    '<svg viewBox="0 0 '+D+' '+D+'" style="position:absolute;inset:0;width:100%;height:100%">'+svg+'</svg>'+
+    '<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;line-height:1;width:'+Math.max(30,hole*0.92).toFixed(1)+'px">'+
+      '<span style="font:800 '+g(S.labf*0.62)+'/1 system-ui;color:#42568f;letter-spacing:.1em">'+win+'</span>'+
+      '<span style="font:800 '+g(S.numf)+'/1 system-ui;color:'+c+';letter-spacing:-.03em;margin-top:'+g(5)+'">'+pct+'%</span>'+
+      '<span style="font:700 '+g(S.labf*0.56)+'/1.3 system-ui;color:#7d8bb0;margin-top:'+g(4)+';white-space:nowrap">'+left+'</span>'+
+    '</div></div>';
+}
+function rowHtml(g,c,label,txt,pct,S,sub,elapsed){
+  const pc=pace(pct,elapsed);
+  let bar='<div style="position:relative;height:'+g(S.barh)+';border-radius:999px;background:rgba(120,135,170,.16);margin-top:'+g(7)+'">'+
+      '<div style="width:'+pct+'%;height:100%;border-radius:999px;background:linear-gradient(90deg,'+c+'c4,'+c+')"></div>'+
+      (S.showTime && S.tickW>0
+        ? '<div style="position:absolute;top:'+g(-3)+';bottom:'+g(-3)+';left:calc('+elapsed+'% - '+g(S.tickW/2)+');width:'+g(S.tickW)+';border-radius:999px;background:'+TIME_COL+';box-shadow:0 0 0 '+g(1)+' #fff"></div>'
+        : '')+
+      '</div>';
+  if(S.showTime && S.timeBarH>0){
+    bar+='<div style="position:relative;height:'+g(S.timeBarH)+';border-radius:999px;background:rgba(120,135,170,.14);margin-top:'+g(5)+';overflow:hidden">'+
+      '<div style="width:'+elapsed+'%;height:100%;border-radius:999px;background:'+TIME_COL+'"></div></div>';
+  }
+  if(S.showPace){
+    bar+='<div style="display:flex;justify-content:flex-end;margin-top:'+g(5)+'">'+
+      '<span style="font:700 '+g(S.labf*0.58)+'/1 system-ui;color:'+pc.c+'">'+pc.t+' · 时间 '+elapsed+'%</span></div>';
+  }
+  // 数字右边界对齐：数字在 fixed 槽内右对齐，/30 单独占固定宽度槽（周没有就留空）
+  return '<div style="width:'+g(240)+'">'+
+    '<div style="display:flex;align-items:baseline">'+
+      '<span style="font:700 '+g(S.labf)+'/1 system-ui;color:#42568f;white-space:nowrap">'+label+'</span>'+
+      '<span style="margin-left:auto;font:800 '+g(S.valf)+'/1 system-ui;color:'+c+';letter-spacing:-.02em;white-space:nowrap;text-align:right">'+txt+'</span>'+
+      '<span style="width:'+g(S.valf*1.35)+';font:700 '+g(S.valf*0.5)+'/1 system-ui;color:#8b98b8;white-space:nowrap">'+(sub||'')+'</span>'+
+    '</div>'+bar+'</div>';
+}
+function cardHtml(px,S){
+  const u=px/1026, k=S.scale/100;
+  const g=function(n){ return (n*u*k).toFixed(2)+"px"; };
+  const c1=col(S.p1), c2=col(S.p2), c3=col(S.p3);
+  return '<div class="card" style="left:calc(44.25% + '+(S.shiftX*u*k).toFixed(2)+'px);top:calc(36% + '+(S.shiftY*u*k).toFixed(2)+'px);width:'+g(600)+';height:'+g(380)+';transform:translate(-50%,-50%);padding:'+g(S.pad)+' 0">'+
+    '<div class="inner" style="display:flex;align-items:center;gap:'+g(S.colgap)+';justify-content:center">'+
+      ringHtml(g,S,S.p1,S.e1,"5h","剩 1h12m",c1)+
+      '<div style="display:flex;flex-direction:column;gap:'+g(S.rowgap)+'">'+
+        rowHtml(g,c2,"周",S.p2+"%",S.p2,S,"",S.e2)+
+        rowHtml(g,c3,"月",monthScore(S.p3),S.p3,S," /30",S.e3)+
+      '</div></div></div>';
+}
+function render(){
+  const S=vals();
+  const stage=document.getElementById("stage");
+  while(stage.firstChild) stage.removeChild(stage.firstChild);
+  [S.w, Math.round(S.w*0.78), Math.round(S.w*1.22)].forEach(function(px){
+    const u=px/1026;
+    const cell=document.createElement("div"); cell.className="cell";
+    const bub=document.createElement("div"); bub.className="bub";
+    bub.style.width=px+"px"; bub.style.height=(px*700/1026)+"px";
+    bub.innerHTML=bubbleSvg(S.shape);
+    const holder=document.createElement("div");
+    holder.innerHTML=cardHtml(px,S);
+    const card=holder.firstChild;
+    bub.appendChild(card);
+    // 自适应：椭圆在内容高度处的弦宽 ≈ 546u
+    const safeW=546*u, safeH=392*u;
+    const inner=card.querySelector(".inner");
+    const r=inner.getBoundingClientRect();
+    let fit=1;
+    if(r.width>safeW) fit=Math.min(fit,safeW/r.width);
+    if(r.height>safeH) fit=Math.min(fit,safeH/r.height);
+    if(fit<0.999) inner.style.transform="scale("+fit.toFixed(3)+")";
+    cell.appendChild(bub);
+    const cap=document.createElement("div"); cap.className="cap";
+    cap.textContent=px+"px（u = "+u.toFixed(3)+"）"+(fit<0.999? " · 自适应缩 "+Math.round(fit*100)+"%":"");
+    cell.appendChild(cap); stage.appendChild(cell);
+  });
+  labels();
+  const dump=document.getElementById("dump");
+  if(dump){
+    const keep={ring:S.ring,thick:S.thick,numf:S.numf,timeThick:S.timeThick,tick:S.tickW,timeBarH:S.timeBarH,barh:S.barh,labf:S.labf,valf:S.valf,rowgap:S.rowgap,colgap:S.colgap,pad:S.pad,scale:S.scale,shiftX:S.shiftX,shiftY:S.shiftY};
+    dump.textContent=JSON.stringify(keep,null,1);
+  }
+}
+IDS.forEach(function(id){ const el=document.getElementById(id); if(el) el.addEventListener("input",function(){ render(); }); });
+render();
+const copyBtn=document.getElementById("copy");
+if(copyBtn) copyBtn.addEventListener("click",function(){
+  const txt="localStorage['dshw-plan-vis'] = JSON.stringify("+document.getElementById("dump").textContent.replace(/\s+/g,"")+"); location.reload&&0";
+  const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); copyBtn.textContent="已复制"; }catch(e){ copyBtn.textContent="复制失败，手动选"; }
+  document.body.removeChild(ta);
+  setTimeout(function(){ copyBtn.textContent="复制参数 JSON"; },1400);
+});
+</script>
+</body>

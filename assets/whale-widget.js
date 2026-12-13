@@ -2224,6 +2224,80 @@ resOpenBtn.addEventListener('click', function (e) { e.stopPropagation(); openRes
 rowRes.appendChild(menuLabel('资源管理'))
 rowRes.appendChild(resOpenBtn)
 menuBox.appendChild(rowRes)
+// —— 订阅额度（F5）：入口 + 一个「点角色先弹额度」开关 ——
+// 菜单是初始化时建一次的（toggleMenu 只切 class、不重建），所以这里现建现绑；
+// 别处只通过 planMenuBtn 改样式，不要重新 new 元素（否则引用会指向已脱离 DOM 的那个）。
+var rowPlan = menuRow()
+var planOpenBtn = document.createElement('button')
+planOpenBtn.type = 'button'
+planOpenBtn.className = 'dshwv-usage-more'
+planOpenBtn.style.flex = '1'
+planOpenBtn.style.margin = '0'
+planOpenBtn.textContent = '查看额度'
+planOpenBtn.title = '查看当前模型 5h / 周 / 月 的额度用量与重置倒计时'
+planOpenBtn.addEventListener('click', function (e) { e.stopPropagation(); planMenuOpen() })
+rowPlan.appendChild(menuLabel('订阅额度'))
+rowPlan.appendChild(planOpenBtn)
+menuBox.appendChild(rowPlan)
+var rowPlanTap = menuRow()
+var planTapChk = document.createElement('input')
+planTapChk.type = 'checkbox'
+planTapChk.className = 'dshwv-check'
+try { planTapChk.checked = planCfg().tapOn !== false } catch (err) { planTapChk.checked = true }
+planTapChk.title = '勾选后：没有泡泡在显示时点一下角色，额度直接画进语音气泡（5h 环 + 周/月两条 + 时间刻度）；点泡泡或再点角色收起；关掉则点角色行为与旧版完全一致'
+planTapChk.addEventListener('change', function () {
+  // 只写 localStorage（不落 .dsh-size.json）：避免 PUT 缺字段把别的设置洗成默认（issue #97）
+  try { planCfgSave({ tapOn: !!planTapChk.checked }) } catch (err) {}
+})
+rowPlanTap.appendChild(planTapChk)
+rowPlanTap.appendChild(menuLabel('点角色先弹额度'))
+menuBox.appendChild(rowPlanTap)
+// —— 额度阈值提醒 / 订阅下金额降级（v0.5.0）：把原本只能手改 localStorage['dshw-plan-cfg'] 的两个开关
+//   摆到菜单里。阈值数字（alertPct/alertPct2）仍只在 localStorage 里改 —— 菜单样板是"一行一个勾选框"，
+//   塞数字输入框会把这一屏撑长；tooltip 里把当前生效的两档写清楚，用户至少知道它们存在。
+//   两个开关的消费方分别在上面的 planCheckAlerts()（读到 alertOn===false 直接 return）与
+//   bubbleRenderCostMods()（读到 hideMoney===false 就不降级金额行），这里只负责写。
+var rowPlanAlert = menuRow()
+var planAlertChk = document.createElement('input')
+planAlertChk.type = 'checkbox'
+planAlertChk.className = 'dshwv-check'
+var _pcA = planCfg()
+planAlertChk.checked = _pcA.alertOn !== false
+planAlertChk.title = '额度用掉 ' + _pcA.alertPct + '% 与 ' + _pcA.alertPct2 + '% 时各弹一次提醒（同一窗口、同一重置周期内只提醒一次）；取消勾选则完全不提醒'
+planAlertChk.addEventListener('change', function () {
+  try { planCfgSave({ alertOn: !!planAlertChk.checked }) } catch (err) {}
+  // 重新打开时立刻按当前缓存判一次：正处在"已超过阈值"的状态不用等到下一次轮询
+  try { if (planAlertChk.checked && planCache) planCheckAlerts(planCache) } catch (err) {}
+})
+rowPlanAlert.appendChild(planAlertChk)
+rowPlanAlert.appendChild(menuLabel('额度阈值提醒'))
+menuBox.appendChild(rowPlanAlert)
+var rowPlanMoney = menuRow()
+var planMoneyChk = document.createElement('input')
+planMoneyChk.type = 'checkbox'
+planMoneyChk.className = 'dshwv-check'
+planMoneyChk.checked = planCfg().hideMoney !== false
+planMoneyChk.title = '订阅模型没有"余额"这个概念，每轮气泡里的金额只是按 token 折算的估值。勾选后把它降级成灰色小字，主行显示本轮 token 与额度变化；取消勾选则照旧显示金额'
+planMoneyChk.addEventListener('change', function () {
+  try { planCfgSave({ hideMoney: !!planMoneyChk.checked }) } catch (err) {}
+})
+rowPlanMoney.appendChild(planMoneyChk)
+rowPlanMoney.appendChild(menuLabel('订阅下金额降级'))
+menuBox.appendChild(rowPlanMoney)
+// v0.6.1：每轮结束要不要直接把额度卡画进气泡（纯文字那版里的「▲ 5h +0.6%」仍是它的降级形态）
+var rowPlanTurn = menuRow()
+var planTurnChk = document.createElement('input')
+planTurnChk.type = 'checkbox'
+planTurnChk.className = 'dshwv-check'
+planTurnChk.checked = planTurnCardOn()
+planTurnChk.title = '勾选后：每一轮对话结束，气泡里直接画出额度卡（5h 环 + 周/月两条 + 底部本轮增量），8 秒后自动收起；取消勾选则回到只有文字的本轮消耗泡'
+planTurnChk.addEventListener('change', function () {
+  try { planCfgSave({ turnCard: !!planTurnChk.checked }) } catch (err) {}
+})
+rowPlanTurn.appendChild(planTurnChk)
+rowPlanTurn.appendChild(menuLabel('每轮结束弹额度卡'))
+menuBox.appendChild(rowPlanTurn)
+planMenuBtn = planOpenBtn
 // —— 用量记录:底部固定动作行由「用量记录 / ‹ 返回」共用(见下方 nav 行) ——
 
 // ===== 用量记录(主菜单内的子界面,不跳新页面)+ “更多消费记录”窗口 =====
@@ -12057,7 +12131,7 @@ var bubbleColorOpenMenu = null // 当前展开的颜色下拉(纯色/跑马灯,�
 //   20000 – 20999    一级编辑器                     .dshwv-cropmask·gifmask(20000) / .dshwv-resmask(20300) /
 //                                                   .dshwv-audiomask·bubmask(20500) / .dshwv-slotlist(20600)
 //   21000 – 21999    对话框基础层                   .dshwv-confirmmask(21000，实际被 showConfirm 提到 40000)
-//   22000 – 22999    记账 / 吸附窗口                .dshwv-snapmask·usage-mask(22000)
+//   22000 – 22999    记账 / 吸附                   .dshwv-snapmask·usage-mask(22000)
 //   26000 – 26999    小浮层                         .dshwv-qedit(26000) / .dshwv-usagepanel(26020) /
 //                                                   .dshwv-tplhelp·动态提示(26080+)
 //   29000 – 29999    模型子菜单 / 模型设置           JS 显式写入（refreshModelList / openApiModelMenu）
@@ -12089,6 +12163,8 @@ function visibleTopZ() {
     function () { return accountingMask }, function () { return window.__dshwRemindMask },
     // v823（P2）：泡泡框编辑器（从 W1 里打开 ⇒ 靠 dshwLayerUp 抬到 20510）
     function () { return frameEditMask }
+    // 注：订阅额度卡（v0.6.0 起）画在语音气泡里 ⇒ 没有独立浮层，不需要在这里登记。
+    //   这正是 0.3.8 那个 usageMask 教训的正面用法：名字不存在就别写进来。
   ]
   function eff(el) {
     try {
@@ -17272,7 +17348,10 @@ function sceneOpen(kind, renderFn, ttlMs) {
   //   队列泡泡（normal/random/custom）由 bubbleShowSeqNext() 在调用前按该项的框画好。
   // v851（第 4 条）：系统泡泡现在**各自也能选框**（usageSet.<kind>.frameId）——没选才跟随保底。
   try {
-    if (kind === 'cost' || kind === 'alert' || kind === 'wait') {
+    // v0.6.0：额度卡（plan）也画在气泡里，但**不提供自定义框**（排版按默认椭圆的可用宽度调过），
+    //   所以固定回落到保底框，避免上一个场景留下的奇怪框把内容裁掉。
+    if (kind === 'plan') applyDefaultFrame()
+    else if (kind === 'cost' || kind === 'alert' || kind === 'wait') {
       var sysFid = sysFrameIdOf(kind)
       if (sysFid && frameById(sysFid)) {
         // 走渲染器同一套：内置框/找不到的 id 会自动回落（resolveFrameForStep 的三级回退）
@@ -17334,6 +17413,8 @@ function bubbleAutoClose() {
   // v761（#161 C5）：等待交互泡泡是**常驻**的（sceneOpen 收到 ttl 0 不布计时器），正常永远走不到这里；
   // 这一支是防御性的（例如用户先点开等待泡泡再改设置导致 ttl 被重新布上），语义仍与其他系统泡泡一致。
   if (bubbleScene && bubbleScene.kind === 'wait') { if (whaleSysSwapNext()) return; hideWaitBubble(); return }
+  // v0.6.0：额度卡也是系统泡泡的一种（气泡内渲染），到点就收，收完让队列接下一个
+  if (bubbleScene && bubbleScene.kind === 'plan') { if (whaleSysSwapNext()) return; hidePlanCard(); return }
   hideBubble()
 }
 // 重置当前泡泡的留存计时(点鲸鱼给第 1 泡续时,不清内容)
@@ -17362,8 +17443,75 @@ function bubbleRenderRandom(lines) {
 }
 // 每轮消耗提示(v720):内容改为可编辑的模块列表,与余额预警/预算同一条渲染链路。
 // 旧版是写死的三段(label/amount/hint),现在的默认内容(usageTurnCostDefaultLines)复刻它的观感。
-function bubbleRenderCostMods(amount) {
-  bubbleRenderModules(usageAlertModsResolved(usageTurnCostLines(), null, null, usageCostValue(amount)))
+function bubbleRenderCostMods(amount, planDelta, tokens) {
+  var lines = usageTurnCostLines()
+  // 有 planDelta 字段（哪怕这一轮 delta 为空）就说明当前是订阅额度模型（F6 的判定依据）
+  var sub = !!planDelta
+  if (sub) {
+    var hideMoney = true // 读不到设置时**按默认降级**：异常也不该退回大号红字金额
+    try { hideMoney = planCfg().hideMoney !== false } catch (err) { hideMoney = true }
+    if (hideMoney) lines = planMoneyDowngradeLines(lines)
+  }
+  var mods = usageAlertModsResolved(lines, null, null, usageCostValue(amount))
+  if (sub) mods = mods.concat(planCostExtraMods(planDelta, tokens))
+  bubbleRenderModules(mods)
+}
+// 金额降级：只动"带金额占位"的那一行（默认模板里是「¥ {cost}」），标题/今日已用保持原样。
+// 为什么按占位符判、不按行号判：turnCost.lines 是用户可编辑的（usageSet.turnCost.lines），行序不保证。
+function planMoneyDowngradeLines(lines) {
+  try {
+    var out = []
+    var src = lines || []
+    for (var i = 0; i < src.length; i++) {
+      var m = src[i]
+      if (!m || typeof m !== 'object') { out.push(m); continue }
+      var text = String(m.text != null ? m.text : (m.tpl != null ? m.tpl : ''))
+      if (text.indexOf('{cost}') < 0) { out.push(m); continue }
+      var c = {}
+      for (var k in m) { if (Object.prototype.hasOwnProperty.call(m, k)) c[k] = m[k] }
+      c.size = 2 // 降到最小档：金额退成"脚注"，把视觉重心让给额度增量
+      c.bold = false
+      c.color = '#9fb0d9'
+      c.rgb = ''
+      c.bgRgb = ''
+      c.bg = ''
+      out.push(c)
+    }
+    return out
+  } catch (err) { return lines || [] }
+}
+// 订阅模型的额外两行（模块字段沿用 bubbleRenderModules 的约定；行数 3+2 ≤ ROW_MAX 6，不会被截）
+function planCostExtraMods(planDelta, tokens) {
+  try {
+    var out = []
+    var tok = Number(tokens)
+    if (isFinite(tok) && tok > 0) {
+      out.push({ type: 'text', text: '本轮 ' + apiFmtTokens(tok) + ' tok', size: 2, bold: false, color: '#9fb0d9', rgb: '', bgRgb: '', bg: '' })
+    }
+    var dt = planDeltaText(planDelta)
+    if (dt) out.push({ type: 'text', text: '▲ ' + dt, size: 3, bold: true, color: '#536ba9', rgb: '', bgRgb: '', bg: '' })
+    return out
+  } catch (err) { return [] }
+}
+// 增量文案：`5h +0.6% · 周 +0.1%` —— 只列**这一轮真的涨了**的窗口（deltaPct > 0），最多 3 个。
+// 窗口在这一轮里重置过（wrapped）时增量是负数/无意义 ⇒ 显示「已重置」，不给用户看一个负数。
+function planDeltaText(planDelta) {
+  try {
+    var list = (planDelta && planDelta.delta) || []
+    var segs = []
+    for (var i = 0; i < list.length && segs.length < 3; i++) {
+      var d = list[i] || {}
+      var label = String(d.label || d.key || '')
+      if (!label) continue
+      if (d.wrapped) { segs.push(label + ' 已重置'); continue }
+      var v = Number(d.deltaPct)
+      if (!isFinite(v)) continue
+      v = Math.max(0, v) // 契约允许负值（采样抖动）：兜底成 0，为 0 就不列这一窗
+      if (v <= 0) continue
+      segs.push(label + ' ' + planWinDeltaText(d, v))
+    }
+    return segs.join(' · ')
+  } catch (err) { return '' }
 }
 // 等待交互提示（v761 / #161 C5）：内容取 events.<kind>.lines（缺失/空 → 默认模板），
 // 走与预警/预算/消耗同一条模块渲染链路。`{session}` 在这里就替换成当前对话名
@@ -18703,6 +18851,18 @@ function bubblePreviewInto(container, mods, widthPx, opts) {
 //  - 正显示第 1 次点击泡泡:不切换内容,仅重置留存计时
 function whaleClick() {
   try {
+    // v0.6.0（F1）：点角色先看订阅额度 —— 额度卡就画在语音气泡里（用户明确要求"就要气泡"）。
+    //   **先判 planActive() 再读设置** —— 宿主没配 quota 模型时（active=null，例如换回 DeepSeek
+    //   官方 API），这里只多一次内存布尔判断：不弹任何东西、不加任何延时，下面的原逻辑一字不改
+    //   （硬性回归要求，有 %TEMP%\whaleclick-regress.mjs 逐场景比对调用序列）。
+    //   只在**没有任何泡泡在显示**时才接管这一下点击 —— 否则会踩掉两条既有语义：
+    //   ①「点按角色关闭提示气泡」的等待泡泡收起；②「点按角色推进泡泡队列」（bubbleTapAdvance）
+    //   的逐下推进（那样用户想推泡泡会变成一路开额度卡）。有泡泡在显示时一律走下面的原逻辑。
+    //   卡开着再点角色 = 收起（走下面 bubbleTapAdvance → bubbleNext → hidePlanCard）；
+    //   showPlanCard 返回 false（气泡被用户整体关掉）时**不吞这一下**，照旧走原逻辑。
+    if (planActive() && planCfg().tapOn !== false && !bubbleShown && !costBubbleActive && !waitShown) {
+      if (showPlanCard(false)) return
+    }
     if (!bubbleOn) return
     if (bubbleScene && (bubbleScene.kind === 'cost' || bubbleScene.kind === 'alert')) return // 消耗/预警提醒期间点鲸鱼不动作(点泡泡才关)
     if (!bubbleShown) {
@@ -18741,6 +18901,8 @@ function bubbleNext() {
     //（设计意图是"别让误点把'正在等待你回答'收掉"），但真机上用户就是想把它点掉 ⇒ 改成：
     // 点泡泡 = 收起，并记住"这条挂起已被点掉"，pollWaitState 不再自动弹回（回答/批准或下一次新挂起照常）。
     if (bubbleScene && bubbleScene.kind === 'wait') { dismissWaitBubble(); return }
+    // v0.6.0：额度卡点一下就收（和余额/用量系统泡泡一致），不必等 30 秒自动收
+    if (bubbleScene && bubbleScene.kind === 'plan') { hidePlanCard(); return }
     // v761（#161 C5）曾在此处"等待交互泡泡点它不关"（必须等被回答/批准）——
     // v777 按用户反馈改成"可点关"，语义与实现见上面的 dismissWaitBubble()；这里不再拦截。
     if (bubbleRoundOn && bubbleSeqIdx < bubbleSeq.length) { bubbleShowSeqNext(); return }
@@ -18767,18 +18929,38 @@ function hideBubble() {
   lastHintText = null
   bubbleCloseVisual()
 }
-function showCostBubble(amount) {
-  if (!bubbleOn || !turnCostOn) return
-  // v778：②区「冒泡提示」勾选框（events.turnCost.bubbleOn）以前**只写不读** —— 取消勾选照样弹。
-  //   同类问题（"控件有值、没有消费方"）与本次修的音量滑块同源，一并接上：
+// v9xx（F2/F6）：planDelta = 宿主在这一轮采样到的各窗口额度增量（可能为 null），tokens = 本轮 token 数
+function showCostBubble(amount, planDelta, tokens) {
+  // v0.6.1 修补：这里原本是 `if (!bubbleOn || !turnCostOn) return` —— 用户实测"轮末什么都没弹"，
+  //   根因就是 .dshw-size.json 里 turnCostOn=false（「每轮消耗提示」总开关，音效面板里那个）。
+  //   那个开关的语义是"要不要用**金额**文字泡提示"，而额度卡是另一套（自己的开关 turnCard）；
+  //   拿它连带掐掉额度卡属于串味，所以把它降到"只拦纯文字泡"的分支里，见下面第二道门。
+  if (!bubbleOn) return
+  // v0.6.1：把这一轮的额度增量记下来 —— 额度卡（气泡内渲染）画脚注时要用，手动点开也能看到"刚才这轮涨了多少"
+  try {
+    planTurnDelta = planDelta || null
+    planTurnTok = Number(tokens) || 0
+    planTurnCost = (amount === null || amount === undefined || amount === '') ? null : Number(amount)
+    planTurnAt = Date.now()
+  } catch (err) {}
+  // v0.6.1（用户要求"对话完成后的增量提示要加强可视化"）：订阅模型这一轮结束**直接把额度卡画进气泡**，
+  //   环 + 两条 + 时间刻度 + 底部「▲ 本轮增量」脚注，比纯文字一行强得多；8s 后自动收。
+  //   只在完全空闲时接管（有预警/等待/别队项时不抢层），否则落回原来的文字消耗泡（里面的增量行仍在）。
+  try {
+    var idle = !waitShown && !whaleSysItem && !costBubbleActive && !(bubbleScene && bubbleScene.kind === 'alert')
+    if (idle && planTurnCardOn() && planActive()) { if (showPlanCard(true)) return }
+  } catch (err) {}
+  // 第二道门：纯文字消耗泡（金额/token/文字增量）仍然尊重「每轮消耗提示」总开关与它的冒泡勾选框。
+  //   v778：②区「冒泡提示」勾选框（events.turnCost.bubbleOn）以前**只写不读** —— 取消勾选照样弹。
   //   缺省（未设置/旧数据）= 照常冒泡，只有**显式**取消勾选才不弹 ⇒ 老用户行为不变。
+  if (!turnCostOn) return
   try {
     var tcCfg = soundEventCfg('turnCost') || {}
     if (tcCfg.bubbleOn === false) return
   } catch (err) {}
   // 进入系统泡泡队列(等级3):若同批有预警/预算,则排在它们之后展示
   // v851：带上"每轮消耗提示"自己的框（空 = 跟随保底）
-  whaleSysPush({ kind: 'cost', amount: amount, frameId: sysFrameIdOf('cost'), rank: 3 })
+  whaleSysPush({ kind: 'cost', amount: amount, planDelta: planDelta || null, tokens: tokens, frameId: sysFrameIdOf('cost'), rank: 3 })
 }
 function hideCostBubble() {
   // 与手动点击“第 n 次点击”一致:有下一项时保持打开淡切,无下一项才收起
@@ -18820,7 +19002,7 @@ function whaleSysQueueInsert(item) {
 function whaleSysOpenItem(item) {
   whaleSysItem = item
   if (item.kind === 'cost') {
-    sceneOpen('cost', function () { bubbleRenderCostMods(item.amount) }, turnCostCloseMs > 0 ? turnCostCloseMs : 0)
+    sceneOpen('cost', function () { bubbleRenderCostMods(item.amount, item.planDelta, item.tokens) }, turnCostCloseMs > 0 ? turnCostCloseMs : 0)
   } else if (item.kind === 'wait') {
     // 等待交互：常驻（ttl 0 = sceneOpen 不布自动关闭计时器），内容在渲染时按当前设置取
     sceneOpen('wait', function () { bubbleRenderWaitMods(item.waitKind) }, 0)
@@ -18877,6 +19059,8 @@ function whaleSysTick() {
     // 存在尚未入队的正展示系统泡?仅在鲸鱼空闲且无我们自己队列项时取下一个
     // v761（#161 C5）：waitShown 也必须算"正被占着"——等待泡泡是常驻的（whaleSysItem 会一直是它），
     // 正常走不到这里；但万一 item 被别的路径清掉而场景还停在等待内容上，也不能抢它的层。
+    // v0.6.0：额度卡（气泡内渲染）开着也算"正被占着"——期间新来的预警/消耗先排队，
+    //   等额度卡收起再播（每秒 tick 会补拍，收起后自动补播），避免两个泡泡打架
     if (costBubbleActive || waitShown || (bubbleScene && bubbleScene.kind === 'alert')) return
     var item = whaleSysQueue.shift()
     if (!item) return
@@ -22211,6 +22395,12 @@ setInterval(function () { refresh(false); try { loadApiModels(null, true) } catc
 
 // —— 每轮对话消耗检测：轮询 last-turn.json，出现新 seq 时弹消耗金额泡泡 ——
 var LAST_TURN_URL = '/dsh-whale/last-turn.json'
+// v0.6.1：上一轮的额度增量（宿主 last-turn.json 的 planDelta）留在前端，额度卡底部那段「▲ …」脚注就读它
+var planTurnDelta = null
+var planTurnTok = 0
+var planTurnCost = null
+var planTurnAt = 0
+var PLAN_TURN_FOOT_MS = 600000 // 只展示 10 分钟内的那一轮，免得半小时后点开还挂着一条过期的增量
 var lastCostSeq = 0
 var lastCostAligned = false
 // 用 localStorage 记忆已看过的 seq：刷新页面后不吞新轮次（配合 host 端 seq 持久化）
@@ -22292,7 +22482,7 @@ function pollLastTurn() {
             try { localStorage.setItem('dshw-last-seq', String(lastCostSeq)) } catch (err) {}
             playTaskEndSound()
             if (d.turn !== null && d.amount !== null) {
-              showCostBubble(Number(d.amount))
+              showCostBubble(Number(d.amount), d.planDelta || null, d.tokens)
             }
           } else {
             // 记忆值已过期（host 端重置/文件丢失）：拉齐到当前值，避免永久不弹
@@ -22306,14 +22496,498 @@ function pollLastTurn() {
           try { localStorage.setItem('dshw-last-seq', String(lastCostSeq)) } catch (err) {}
           playTaskEndSound()
           if (d.turn !== null && d.amount !== null) {
-            showCostBubble(Number(d.amount))
+            showCostBubble(Number(d.amount), d.planDelta || null, d.tokens)
           }
         }
       })
       .catch(function () {})
   } catch (err) {}
 }
-setInterval(function () { pollLastTurn(); pollWaitState() }, 1000)
+// ===== v9xx：订阅额度（OpenCode Go 等 provider 的 5h / 周 / 月 窗口）=====
+// 数据源只有一个：宿主 GET /dsh-whale/plan.json（结构见 docs/PLAN-QUOTA-DESIGN.md §2.1）。
+// 为什么不复用 apiPlanXxx 那一套：它们读的是**模型表缓存**（apiModelsFetch），拿不到"宿主本轮采样
+// 到的窗口增量"，字段口径也与 plan.json 不同。这里只借纯格式化函数（apiPlanPctText /
+// apiPlanCountdownText / apiPlanResetMs / apiFmtTokens），避免同一类数字出现两种写法。
+// 为什么不在点击路径上现拉：宿主没配 quota 模型时（active=null）点角色必须与改造前完全一致
+//   ⇒ whaleClick 只读内存里的 planCache；冷启动/过期由 pollPlan() 在后台补，拉到后就地重画。
+var PLAN_URL = '/dsh-whale/plan.json'
+var PLAN_POLL_MS = 60000 // 页面可见时的常规轮询间隔（阈值提醒 F3 靠它；宿主自身 30s 缓存，不必更密）
+var PLAN_STALE_MS = 60000 // 打开面板时缓存超过这个年龄 ⇒ 后台补拉一次，拉到后重画
+var PLAN_CFG_KEY = 'dshw-plan-cfg'
+var PLAN_ALERT_PREFIX = 'dshw-plan-alert:' // 去重键前缀：窗口 + 重置时刻，同一周期只提醒一次
+var planCache = null // 最近一次 plan.json 整包（active=null 表示当前模型没有订阅额度接口）
+var planCacheAt = 0 // 最近一次成功拉到数据的时刻（用于「刷新于 HH:MM:SS」与过期判断）
+var planFetching = false // 在途请求去重：1 秒 tick 每拍都可能来一次，别把请求堆起来
+var planNextPollAt = 0 // 下次允许自动轮询的时刻（自节流，不额外起定时器）
+var planAlertMemo = {} // 内存去重（localStorage 不可用时兜底，避免每轮询一次就重弹同一个提醒）
+var planMenuBtn // 菜单里的「查看额度」按钮（在菜单构建处赋值；planMenuSync 负责置灰）
+
+// 两个变体都写成完整字面量：tools/ci-audit.mjs 的前端路由检查按字面量比对宿主 registerRoute，
+// 用变量拼路径会被判成"引用了未注册的路由"（查询串会被 split('?')[0] 剥掉，所以 ?fresh=1 安全）
+function planUrl(fresh) {
+  return fresh ? '/dsh-whale/plan.json?fresh=1' : '/dsh-whale/plan.json'
+}
+// 单位换算：--dshw-u = 挂件宽度 / 1026，尺寸与字号都按它缩放（与既有 bubbleModuleFontU 同一思路）
+function planU(n) { return 'calc(var(--dshw-u) * ' + n + ')' }
+// 进度条配色：<60% 绿 / 60–85% 琥珀 / >=85% 红（与阈值提醒两档对齐：80 警告、95 危险）
+function planBarColor(pct) {
+  var v = Number(pct)
+  if (!isFinite(v)) return '#9fb0d9'
+  if (v >= 85) return '#e0433f'
+  if (v >= 60) return '#e0a23f'
+  return '#2f9e63'
+}
+// 月额度按 **30 分制** 展示（满额 = 30 分），而不是百分比：厂商接口只给整数百分比，
+// 87% 对用户是"还剩多少可用"的反算题；换成"26.1 / 30 分"能直接读出还剩几分。
+// 换算关系固定 1% = 0.3 分，不改数据口径（宿主契约仍是 usedPct，前端只做展示换算）。
+var PLAN_MONTH_SCALE = 30
+function planIsMonthWin(w) {
+  w = w || {}
+  return w.key === 'monthly' || w.label === '月' || w.label === 'month'
+}
+// 百分比 → 分制文本（一位小数，整数值去掉 .0）
+function planMonthScoreText(pct) {
+  var v = (Number(pct) || 0) * PLAN_MONTH_SCALE / 100
+  v = Math.round(v * 10) / 10
+  return String(v).replace(/\.0$/, '')
+}
+// 面板里的「已用 …」：月额度走分制，其余窗口保持百分比
+function planWinUsedText(w, pct) {
+  if (planIsMonthWin(w)) return '已用 ' + planMonthScoreText(pct) + ' / ' + PLAN_MONTH_SCALE + ' 分'
+  return '已用 ' + apiPlanPctText(pct)
+}
+// 面板里的「剩 …」：月额度同样走分制
+function planWinLeftText(w, pct) {
+  if (planIsMonthWin(w)) return '剩 ' + planMonthScoreText(100 - (Number(pct) || 0)) + ' 分'
+  return '剩 ' + apiPlanPctText(100 - (Number(pct) || 0))
+}
+// 气泡里每轮增量的单段：月额度给「+0.6 分」，其余给「+0.6%」
+function planWinDeltaText(d, deltaPct) {
+  if (planIsMonthWin(d)) return '+' + planMonthScoreText(deltaPct) + ' 分'
+  return '+' + apiPlanPctText(deltaPct)
+}
+// 阈值提醒里的「已用 …」：月额度把分制与百分比一起给（提醒要看懂"还剩几分"也要能对账）
+function planWinAlertUsedText(w, pct) {
+  if (planIsMonthWin(w)) return '已用 ' + planMonthScoreText(pct) + ' / ' + PLAN_MONTH_SCALE + ' 分（' + apiPlanPctText(pct) + '）'
+  return '已用 ' + apiPlanPctText(pct)
+}
+// 设置（F1/F3/F6 的行为开关）统一从这里读；localStorage 缺字段 / 坏 JSON 一律回落默认值。
+// 刻意不写进 .dsh-size.json：那份配置是 PUT 全量覆盖的，遇到缺字段会被洗成默认（issue #97）。
+function planCfg() {
+  var def = { tapOn: true, alertOn: true, alertPct: 80, alertPct2: 95, hideMoney: true, turnCard: true }
+  try {
+    var raw = localStorage.getItem(PLAN_CFG_KEY)
+    if (!raw) return def
+    var o = JSON.parse(raw)
+    if (!o || typeof o !== 'object') return def
+    var out = {
+      tapOn: o.tapOn !== false,
+      alertOn: o.alertOn !== false,
+      alertPct: planPctNum(o.alertPct, def.alertPct),
+      alertPct2: planPctNum(o.alertPct2, def.alertPct2),
+      hideMoney: o.hideMoney !== false,
+      // v0.6.1：每轮结束直接把额度卡画进气泡（加强可视化）；显式关掉才回到纯文字的消耗泡
+      turnCard: o.turnCard !== false
+    }
+    // 两档阈值写反了（80/95 填成 95/80）会让"危险"永远先触发，这里按大小纠正一次
+    if (out.alertPct2 < out.alertPct) { var t = out.alertPct; out.alertPct = out.alertPct2; out.alertPct2 = t }
+    return out
+  } catch (err) { return def }
+}
+function planPctNum(v, dft) {
+  var n = Number(v)
+  if (!isFinite(n)) return dft
+  if (n < 1) n = 1
+  if (n > 100) n = 100
+  return n
+}
+// 写设置（只给菜单里那个开关用）。只合并已知字段，绝不整包覆盖别人写的键
+function planCfgSave(patch) {
+  try {
+    var cur = planCfg()
+    var next = {}
+    for (var k in cur) { if (Object.prototype.hasOwnProperty.call(cur, k)) next[k] = cur[k] }
+    if (patch && typeof patch === 'object') {
+      for (var k2 in patch) { if (Object.prototype.hasOwnProperty.call(patch, k2) && Object.prototype.hasOwnProperty.call(next, k2)) next[k2] = patch[k2] }
+    }
+    localStorage.setItem(PLAN_CFG_KEY, JSON.stringify(next))
+    return next
+  } catch (err) { return planCfg() }
+}
+// 有没有可展示的订阅额度（**纯内存判断**：点击路径上只调这个，绝不 await / fetch）
+function planActive() { return !!(planCache && planCache.active) }
+// 每轮结束要不要直接弹额度卡（菜单开关；读不到设置时按"弹"处理）
+function planTurnCardOn() {
+  try { return planCfg().turnCard !== false } catch (err) { return true }
+}
+// 拉一次 /dsh-whale/plan.json。force=true 绕过 60s 自节流并带 fresh=1（宿主要求重新采样）
+function pollPlan(force, cb) {
+  try {
+    if (planFetching) return
+    var now = Date.now()
+    if (!force) {
+      if (planNextPollAt && now < planNextPollAt) return
+      // 页面在后台时不轮询：额度以分钟计变化，切走的标签页没必要烧请求
+      try { if (document.hidden) return } catch (err) {}
+    }
+    planNextPollAt = now + PLAN_POLL_MS
+    planFetching = true
+    fetch(planUrl(!!force), { cache: 'no-store' })
+      .then(function (r) { return r.json() })
+      .then(function (d) {
+        planFetching = false
+        if (!d || !d.ok) return // 宿主明确报错：保留旧缓存，别把卡片清空
+        planCache = d
+        planCacheAt = Date.now()
+        try { planCheckAlerts(d) } catch (err) {}
+        try { planMenuSync() } catch (err) {}
+        // 卡片开着时拉到新数据 ⇒ 就地重画（刷新按钮 / 过期补拉都走这一条）
+        try { planRepaint() } catch (err) {}
+        if (cb) { try { cb() } catch (err) {} }
+      })
+      .catch(function () { planFetching = false })
+  } catch (err) { planFetching = false }
+}
+// 阈值提醒（F3）：每个窗口独立判，>=危险档（默认 95）或 >=警告档（默认 80）弹一次；
+// 去重键带 resetAt ⇒ 同一周期只提醒一次，窗口重置后重新计（resetAt 变了就换键）。
+function planCheckAlerts(d) {
+  try {
+    var cfg = planCfg()
+    if (cfg.alertOn === false) return
+    var act = d && d.active
+    var wins = (act && act.windows) || []
+    var lo = Number(cfg.alertPct) || 80
+    var hi = Number(cfg.alertPct2) || 95
+    for (var i = 0; i < wins.length; i++) {
+      var w = wins[i] || {}
+      var pct = Number(w.usedPct)
+      if (!isFinite(pct)) continue
+      var danger = pct >= hi
+      if (!danger && pct < lo) continue
+      var label = String(w.label || w.key || '额度')
+      var key = PLAN_ALERT_PREFIX + label + ':' + String(w.resetAt === null || w.resetAt === undefined ? '' : w.resetAt)
+      if (planAlertMemo[key]) continue
+      var seen = ''
+      try { seen = localStorage.getItem(key) || '' } catch (err) { seen = '' }
+      if (seen) { planAlertMemo[key] = 1; continue }
+      planAlertMemo[key] = 1
+      try { localStorage.setItem(key, String(Date.now())) } catch (err) {}
+      var cd = ''
+      try { var cdMs = apiPlanResetMs(w.resetAt); cd = (cdMs === null ? '' : apiPlanCountdownText(cdMs)) } catch (err) { cd = '' }
+      // 拆成两行：一行"哪个窗口 + 用了多少"，一行"多久后重置" —— .dshwv-trow 是 nowrap，
+      // 一整句塞一行会横向撑出泡泡外面
+      try {
+        whaleSysPush({
+          kind: 'alert',
+          mods: [
+            { type: 'text', text: label + ' 额度' + planWinAlertUsedText(w, pct), size: 6, bold: true, color: danger ? '#e0433f' : '#203170', rgb: '', bgRgb: '', bg: '' },
+            { type: 'text', text: (cd || '重置时间未知') + (danger ? ' · 接近用尽' : ''), size: 3, bold: false, color: '#536ba9', rgb: '', bgRgb: '', bg: '' }
+          ],
+          frameId: sysFrameIdOf('alert'),
+          rank: 2, // 与余额预警同档：都排在"本轮消耗(3)"之前
+          ttlMs: USAGE_ALERT_TTL
+        })
+      } catch (err) {}
+    }
+  } catch (err) {}
+}
+// 时刻文本：底行「刷新于 HH:MM:SS」
+function planClockText(ts) {
+  try {
+    var d = new Date(Number(ts))
+    if (!isFinite(d.getTime())) return '--:--:--'
+    function p2(n) { return (n < 10 ? '0' : '') + n }
+    return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds())
+  } catch (err) { return '--:--:--' }
+}
+// ===== 订阅额度（F1）：画在语音气泡里 =====
+// v0.6.0：用户明确要求「就要气泡，不要弹出页面」⇒ 额度卡回到语音气泡内（形状见 docs/mockups）。
+// 气泡是椭圆的，可用宽度随 y 变化（竖中约 734u，安全区上沿只有约 548u），所以这里守三条规矩：
+//   ① 尺寸与字号全部以 --dshw-u 为单位 ⇒ 用户把挂件调大调小，卡片等比跟着缩，不用改代码；
+//   ② 画完量一次真实宽度，超出可用宽度就整体 scale 缩（planFitRoot）⇒ 换圆角矩形/窄框也不溢出；
+//   ③ 视觉参数与 docs/mockups/plan-tuner.html 同源（下面的 PLAN_VIS 就是那个页面导出的 JSON），
+//      用户拖好之后写 localStorage['dshw-plan-vis'] 就能覆盖，不必改代码。
+// shiftY：文字容器的中心（--dshw-vy 默认 36% ⇒ y=252）比椭圆圆心（y≈247）低 5u，
+// 补一下才真正居中；卡片很高（环直径 286u）时这 5u 也会影响上下留白，所以做成可调的。
+// v0.6.1（用户要求）：周/月两条进度条加粗（40 → 50u）、条上的时间刻度也加粗（3 → 5u），
+// 右列宽度 226 → 240u 同步加宽，否则加粗后的条会显得比上面的数字窄一截。
+var PLAN_VIS = { ring: 286, thick: 36, numf: 74, timeThick: 10, tick: 5, timeBarH: 0, barh: 50, labf: 46, valf: 48, rowgap: 11, colgap: 38, pad: -13, scale: 98, shiftX: -16, shiftY: -5 }
+var PLAN_VIS_KEY = 'dshw-plan-vis'
+// 自动收起时间：用户实测 30s 太长（"点开看完还得等它自己收"），改成 8s；
+// 点泡泡 / 再点角色 / Esc 都立即收，8s 只是没人管时的兜底。
+var PLAN_BUBBLE_TTL = 8000
+var PLAN_TIME_COL = '#5b7cff' // 时间维度固定蓝色：进度条上的刻度、环外那圈细弧都用它
+// 三个窗口的长度（毫秒）：用来把「还剩多久重置」反推成「这个窗口已经过了百分之几」
+var PLAN_WIN_MS = { rolling: 18000000, weekly: 604800000, monthly: 2592000000 }
+var PLAN_SVGNS = 'http://www.w3.org/2000/svg'
+// 视觉参数：默认值 + localStorage 局部覆盖（只认数字字段，坏 JSON / 缺字段一律回落默认）
+function planVis() {
+  try {
+    var raw = window.localStorage.getItem(PLAN_VIS_KEY)
+    if (!raw) return PLAN_VIS
+    var o = JSON.parse(raw)
+    if (!o || typeof o !== 'object') return PLAN_VIS
+    var out = {}
+    for (var k in PLAN_VIS) {
+      if (!Object.prototype.hasOwnProperty.call(PLAN_VIS, k)) continue
+      var n = Number(o[k])
+      out[k] = isFinite(n) ? n : PLAN_VIS[k]
+    }
+    return out
+  } catch (err) { return PLAN_VIS }
+}
+// 时间进度（0–100，整数）：窗口长度按 key 查表，resetAt 缺失时返回 null（宁可不画刻度也别瞎猜）
+function planElapsedPct(w) {
+  try {
+    w = w || {}
+    var total = Number(PLAN_WIN_MS[String(w.key || '')]) || 0
+    if (!total && planIsMonthWin(w)) total = PLAN_WIN_MS.monthly
+    if (!total) return null
+    var resetMs = apiPlanResetMs(w.resetAt)
+    if (resetMs === null) return null
+    var left = resetMs - Date.now()
+    if (!isFinite(left)) return null
+    if (left < 0) left = 0
+    if (left > total) left = total
+    return Math.round((1 - left / total) * 100)
+  } catch (err) { return null }
+}
+// 一个 createElement + textContent 的小包装（本文件全程不用 innerHTML 拼内容：
+// 模型名来自宿主与网络，拼 HTML 就是 issue #143 那一类 XSS 源）
+function planEl(tag, css, text) {
+  var el = document.createElement(tag)
+  if (css) el.style.cssText = css
+  if (text !== null && text !== undefined) el.textContent = String(text)
+  return el
+}
+// 字号/字重/行高单独写，不用 font 简写：简写里塞 calc() 在部分内核上会被整条丢掉
+function planFont(el, size, weight, lineHeight, color) {
+  try {
+    el.style.fontSize = size
+    el.style.fontWeight = String(weight)
+    el.style.lineHeight = String(lineHeight)
+    el.style.fontFamily = 'system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif'
+    if (color) el.style.color = color
+  } catch (err) {}
+  return el
+}
+function planSvgEl(tag, attrs) {
+  var el = document.createElementNS(PLAN_SVGNS, tag)
+  if (attrs) for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, String(attrs[k])) }
+  return el
+}
+// 进度环：外圈细弧 = 时间进度（蓝），内圈粗弧 = 额度已用（按用量变色）
+function planRing(g, V, w, pct, elapsed, color) {
+  var D = V.ring
+  var gap = 4
+  var tT = V.timeThick > 0 ? V.timeThick : 0
+  var wrap = planEl('div', 'position:relative;flex:0 0 auto;width:' + g(D) + ';height:' + g(D))
+  var svg = planSvgEl('svg', { viewBox: '0 0 ' + D + ' ' + D, width: '100%', height: '100%', style: 'position:absolute;left:0;top:0' })
+  function pair(r, sw, p, c) {
+    if (!(r > 0) || !(sw > 0)) return
+    svg.appendChild(planSvgEl('circle', { cx: D / 2, cy: D / 2, r: r, fill: 'none', stroke: 'rgba(120,135,170,.16)', 'stroke-width': sw }))
+    var C = 2 * Math.PI * r
+    var v = Math.max(0, Math.min(100, Number(p) || 0))
+    var len = C * v / 100
+    svg.appendChild(planSvgEl('circle', {
+      cx: D / 2, cy: D / 2, r: r, fill: 'none', stroke: c, 'stroke-width': sw,
+      'stroke-linecap': 'round',
+      'stroke-dasharray': len.toFixed(2) + ' ' + (C - len + 0.01).toFixed(2),
+      transform: 'rotate(-90 ' + (D / 2) + ' ' + (D / 2) + ')'
+    }))
+  }
+  if (tT > 0 && elapsed !== null) pair(D / 2 - tT / 2, tT, elapsed, PLAN_TIME_COL)
+  pair(D / 2 - (tT ? tT + gap : 0) - V.thick / 2, V.thick, pct, color)
+  wrap.appendChild(svg)
+  var cen = planEl('div', 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-align:center')
+  cen.appendChild(planFont(planEl('span', null, String((w && w.label) || (w && w.key) || '额度')), g(V.labf * 0.62), 800, 1, '#42568f'))
+  cen.appendChild(planFont(planEl('span', 'margin-top:' + g(5) + ';letter-spacing:-.03em', planIsMonthWin(w) ? planMonthScoreText(pct) : apiPlanPctText(pct)), g(V.numf), 800, 1, color))
+  // resetAt 缺失时 apiPlanResetMs 给 null：这时不写「即将重置」——那是错的（不是快重置了，是压根没这个字段）
+  var cdMs = null
+  try { cdMs = apiPlanResetMs(w && w.resetAt) } catch (err) { cdMs = null }
+  var cdTxt = (cdMs === null) ? '重置未知' : (apiPlanCountdownShortText(cdMs) || '')
+  if (cdTxt) cen.appendChild(planFont(planEl('span', 'margin-top:' + g(4) + ';white-space:nowrap', cdTxt), g(V.labf * 0.56), 700, 1.3, '#7d8bb0'))
+  wrap.appendChild(cen)
+  return wrap
+}
+// 右侧一行：标签 + 右对齐数字（月额度带 /30 槽位，槽位固定宽度 ⇒ 两个数字的右边界对齐）
+function planRow(g, V, w, pct, elapsed, color) {
+  var row = planEl('div', 'width:' + g(240))
+  var top = planEl('div', 'display:flex;align-items:baseline')
+  top.appendChild(planFont(planEl('span', 'white-space:nowrap', String((w && w.label) || (w && w.key) || '额度')), g(V.labf), 700, 1, '#42568f'))
+  var valTxt = planIsMonthWin(w) ? planMonthScoreText(pct) : apiPlanPctText(pct)
+  top.appendChild(planFont(planEl('span', 'margin-left:auto;letter-spacing:-.02em;white-space:nowrap;text-align:right', valTxt), g(V.valf), 800, 1, color))
+  // /30 槽位宽度固定：有它没它都占同样宽 ⇒「31%」和「26.1」的数字右边界对齐（用户 m00603 点名要的）
+  var slot = planFont(planEl('span', 'white-space:nowrap', planIsMonthWin(w) ? (' /' + PLAN_MONTH_SCALE) : ''), g(V.valf * 0.5), 700, 1, '#8b98b8')
+  try { slot.style.width = g(V.valf * 1.35) } catch (err) {}
+  top.appendChild(slot)
+  row.appendChild(top)
+  var bar = planEl('div', 'position:relative;height:' + g(V.barh) + ';margin-top:' + g(7) + ';border-radius:999px;background:rgba(120,135,170,.16)')
+  bar.appendChild(planEl('div', 'width:' + pct + '%;height:100%;border-radius:999px;background:' + color))
+  // 同一条上再标一个时间刻度：条形到哪儿 = 额度用了多少，竖线到哪儿 = 这个窗口过了多少
+  if (elapsed !== null && V.tick > 0) {
+    bar.appendChild(planEl('div', 'position:absolute;top:' + g(-3) + ';bottom:' + g(-3) + ';left:calc(' + elapsed + '% - ' + g(V.tick / 2) + ');width:' + g(V.tick) + ';border-radius:999px;background:' + PLAN_TIME_COL + ';box-shadow:0 0 0 ' + g(1) + ' #fff'))
+  }
+  row.appendChild(bar)
+  if (V.timeBarH > 0 && elapsed !== null) {
+    var tbar = planEl('div', 'position:relative;height:' + g(V.timeBarH) + ';margin-top:' + g(5) + ';border-radius:999999px;background:rgba(120,135,170,.14)')
+    tbar.appendChild(planEl('div', 'width:' + elapsed + '%;height:100%;border-radius:999px;background:' + PLAN_TIME_COL))
+    row.appendChild(tbar)
+  }
+  return row
+}
+// 底部「本轮增量」脚注（v0.6.1）：数据来自宿主 last-turn.json 的 planDelta —— 本轮结束那一刻前后两次采样的差。
+// 只挂 10 分钟内的那一轮；△ 全部为 0（整数步进的接口常见）时只显示 token 行，不硬凑一个 "+0%"。
+function planTurnFootEl(g, V) {
+  try {
+    if (!planTurnAt || (Date.now() - planTurnAt > PLAN_TURN_FOOT_MS)) return null
+    var tokTxt = (planTurnTok > 0) ? ('本轮 ' + apiFmtTokens(planTurnTok) + ' tok') : ''
+    var moneyTxt = ''
+    try { if (planCfg().hideMoney === false && planTurnCost !== null && isFinite(planTurnCost)) moneyTxt = '¥' + planTurnCost.toFixed(4) } catch (err) {}
+    var head = [tokTxt, moneyTxt].filter(function (x) { return !!x }).join(' · ')
+    // 一个窗口一行：右列只有 240u 宽，横着排成一长条会被椭圆的窄处裁掉（实测被裁过）
+    var segs = []
+    try {
+      var list0 = (planTurnDelta && planTurnDelta.delta) || []
+      var aft0 = (planTurnDelta && planTurnDelta.after) || []
+      for (var q = 0; q < list0.length && segs.length < 3; q++) {
+        var d0 = list0[q] || {}
+        var lab0 = String(d0.label || d0.key || '')
+        if (!lab0) continue
+        if (d0.wrapped) { segs.push({ txt: lab0 + ' 已重置', c: '#8b98b8' }); continue }
+        var v0 = Number(d0.deltaPct)
+        if (!isFinite(v0)) continue
+        v0 = Math.max(0, v0)
+        if (v0 <= 0) continue
+        var p0 = -1
+        for (var q2 = 0; q2 < aft0.length; q2++) { if (aft0[q2] && aft0[q2].key === d0.key) p0 = Number(aft0[q2].usedPct) }
+        segs.push({ txt: lab0 + ' ▲ ' + planWinDeltaText(d0, v0), c: isFinite(p0) ? planBarColor(p0) : '#3f57a8' })
+      }
+    } catch (err) {}
+    if (!head && !segs.length) return null
+    // 与上面两条同宽（240u）并右对齐：增量右边界和进度条右边界对齐，看起来是一列，不是飘着的注释
+    var box = planEl('div', 'display:flex;flex-direction:column;align-items:flex-end;width:' + g(240) + ';margin-top:' + g(6) + ';white-space:nowrap')
+    if (head) box.appendChild(planFont(planEl('div', null, head), g(V.labf * 0.6), 700, 1.2, '#9fb0d9'))
+    // 每个窗口一行，颜色 = 该窗口当前的用量色（绿/琥珀/红）：这轮把谁顶到危险区一眼就看出来
+    for (var m = 0; m < segs.length; m++) {
+      box.appendChild(planFont(planEl('div', 'margin-top:' + g(3) + ';letter-spacing:.01em;text-align:right', segs[m].txt), g(V.labf * 0.66), 800, 1.2, segs[m].c))
+    }
+    return box
+  } catch (err) { return null }
+}
+// 气泡里画不下的兜底：量一次实际宽度，超了就整体缩（气泡宽度是用户可调的，不能写死）
+function planFitRoot(root, container) {
+  try {
+    var avail = container && container.clientWidth ? container.clientWidth : 0
+    var need = root ? root.getBoundingClientRect().width : 0
+    if (avail > 0 && need > avail * 0.98) {
+      var f2 = (avail * 0.98) / need
+      if (f2 > 0.2) root.style.transform = root.style.transform + ' scale(' + f2.toFixed(3) + ')'
+    }
+  } catch (err) {}
+}
+// 画整张卡（数据全在 planCache 里；pollPlan 拉到新数据后 planRepaint 就地重画）
+function planRenderInto(container) {
+  try {
+    if (!container) return
+    bubbleClearModuleRows() // 只清模块行，别把 label/amount/hint 三行从 DOM 里摘掉（别处还要复用）
+    try { labelEl.style.display = 'none'; amountEl.style.display = 'none'; hintEl.style.display = 'none' } catch (err) {}
+    var V = planVis()
+    var k = (isFinite(V.scale) ? V.scale : 100) / 100
+    function g(n) { return planU(n * k) }
+    // v0.6.1：外层改成纵向 —— 上排是「环 + 右列两条」，底部再挂一行本轮增量脚注（有才挂）
+    var root = planEl('div', 'display:flex;flex-direction:column;align-items:center;justify-content:center;white-space:nowrap;padding-top:' + g(V.pad) + ';transform:translate(' + g(V.shiftX) + ',' + g(V.shiftY) + ')')
+    root.className = 'dshwv-trow'
+    var top = planEl('div', 'display:flex;align-items:center;justify-content:center')
+    var act = (planCache && planCache.active) || null
+    if (!act) {
+      // 没有额度接口：字体小两档，两行说明白去哪儿配，而不是弹一个空壳
+      var box = planEl('div', 'display:flex;flex-direction:column;align-items:center;text-align:center;white-space:nowrap;max-width:' + g(600))
+      box.appendChild(planFont(planEl('div', null, '没有订阅额度接口'), g(56), 800, 1.2, '#203170'))
+      box.appendChild(planFont(planEl('div', 'margin-top:' + g(12), '模型设置里把模板改成'), g(40), 400, 1.4, '#7d8bb0'))
+      box.appendChild(planFont(planEl('div', 'margin-top:' + g(4), 'OpenCode Go（订阅）'), g(40), 700, 1.4, '#42568f'))
+      root.appendChild(box)
+      container.appendChild(root)
+      return
+    }
+    var wins = (act.windows && act.windows.length) ? act.windows : [{ key: 'usage', label: '额度', usedPct: act.usedPct, resetAt: act.resetAt }]
+    // 主环放「最短的窗口」（一般是 5h），其余窗口排成右侧两行
+    var ringIdx = 0
+    for (var i = 0; i < wins.length; i++) { if (String((wins[i] || {}).key || '') === 'rolling') { ringIdx = i; break } }
+    var rw = wins[ringIdx] || {}
+    var rpct = Math.max(0, Math.min(100, Number(rw.usedPct) || 0))
+    top.appendChild(planRing(g, V, rw, rpct, planElapsedPct(rw), planBarColor(rpct)))
+    var col = planEl('div', 'display:flex;flex-direction:column;gap:' + g(V.rowgap))
+    for (var j2 = 0; j2 < wins.length; j2++) {
+      if (j2 === ringIdx) continue
+      var w = wins[j2] || {}
+      var pct = Math.max(0, Math.min(100, Number(w.usedPct) || 0))
+      col.appendChild(planRow(g, V, w, pct, planElapsedPct(w), planBarColor(pct)))
+    }
+    if (col.firstChild) {
+      try { top.style.gap = g(V.colgap) } catch (err) {}
+      // 脚注跟在两条后面、仍在右列里：右列底边不会超过环的底边 ⇒ 永远不会被椭圆下沿裁到
+      var foot = planTurnFootEl(g, V)
+      if (foot) col.appendChild(foot)
+      top.appendChild(col)
+    }
+    root.appendChild(top)
+    container.appendChild(root)
+    planFitRoot(root, container)
+  } catch (err) {}
+}
+// 当前泡泡是不是额度卡（whaleSysTick 的占用判断、repaint 都靠它，替代了模态面板时代的 planPanelIsOpen）
+function planBubbleIsOpen() {
+  try { return !!(bubbleShown && bubbleScene && bubbleScene.kind === 'plan') } catch (err) { return false }
+}
+function planRenderScene() {
+  try { planRenderInto(textBox) } catch (err) {}
+}
+// 打开额度卡（F1）。force=true：不管缓存年龄都补拉一次（菜单入口用）
+function showPlanCard(force) {
+  try {
+    // 气泡被关掉的用户（设置里 bubbleOn=false）就不再硬塞：返回 false，调用方落回原有逻辑
+    if (!bubbleOn || !bubbleBox || !textBox) return false
+    sceneOpen('plan', planRenderScene, PLAN_BUBBLE_TTL)
+    // 先出首帧再补拉：缓存没过期就只画不请求，过期了在后台拉，拉到后 planRepaint 就地重画
+    var stale = !planCacheAt || (Date.now() - planCacheAt > PLAN_STALE_MS)
+    if (force || stale) pollPlan(true)
+    return true
+  } catch (err) { return false }
+}
+// 收起额度卡（点泡泡 / 再点角色 / 到点自动收 都走这里）
+function hidePlanCard() {
+  try { hideBubble() } catch (err) {}
+  try { whaleSysDone() } catch (err) {}
+}
+// 卡开着时重画（拉到新数据，或宿主从有额度变成 active=null）
+function planRepaint() {
+  try { if (planBubbleIsOpen()) planRenderScene() } catch (err) {}
+}
+// 菜单入口（F5）：用户明确想看 ⇒ 强制刷新一次；没有额度模型时也把卡打开说清原因
+function planMenuOpen() {
+  try {
+    closeMenu()
+    if (!planActive()) pollPlan(true) // 可能只是首次还没来得及拉：补一次，卡里会说明没有额度接口
+    showPlanCard(true)
+  } catch (err) {}
+}
+// 菜单按钮的"能不能用"状态（有 active 才亮）：每次拉到数据后同步一次
+function planMenuSync() {
+  try {
+    if (!planMenuBtn) return
+    var off = !planActive()
+    planMenuBtn.style.opacity = off ? '0.55' : ''
+    planMenuBtn.title = off
+      ? '当前模型没有订阅额度接口（配了 quota 的模型才显示额度）'
+      : '查看当前模型 5h / 周 / 月 的额度用量与重置倒计时'
+  } catch (err) {}
+}
+// v9xx：1 秒 tick 里顺带看一眼额度（pollPlan 自己按 PLAN_POLL_MS 节流 + 页面隐藏时不拉），
+// 不给它另起定时器：少一个 timer，也保证"页面一回来就在下一拍补拉"
+setInterval(function () { pollLastTurn(); pollWaitState(); pollPlan(); try { whaleSysTick() } catch (err) {} }, 1000)
+// 首屏先拉一次（不等 60s 节流）：用户第一次点角色就能直接看到卡；失败静默，后面的 tick 照常重试
+try { pollPlan() } catch (err) {}
 }
 // 主界面检测通过（或稍后由 MutationObserver 检测到）后执行挂件初始化；非主界面不启动
 try { dshwTryStart(true) } catch (err) {}
