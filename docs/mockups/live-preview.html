@@ -1,0 +1,375 @@
+<!doctype html><meta charset="utf-8"><title>额度卡 · 真码预览</title>
+<style>
+body{margin:0;background:#0b1020;color:#cbd5e1;font:13px/1.6 system-ui,"Microsoft YaHei";padding:18px}
+h1{font-size:15px;margin:0 0 4px;color:#e8eefc}
+p.n{color:#8b98b8;margin:0 0 18px;font-size:12px}
+.row{margin:0 0 26px}
+.tag{color:#6f7d9c;font-size:12px;margin:6px 0 0}
+.stage{position:relative;display:inline-block}
+.bub{position:relative;aspect-ratio:1026/700}
+.bub svg.shape{position:absolute;inset:0;width:100%;height:100%}
+.text{position:absolute;left:44.25%;top:36%;width:66%;height:64%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dshwv-trow{display:block}
+</style>
+<div id="app"></div>
+<script>
+// ===== 订阅额度（F1）：画在语音气泡里 =====
+// v0.6.0：用户明确要求「就要气泡，不要弹出页面」⇒ 额度卡回到语音气泡内（形状见 docs/mockups）。
+// 气泡是椭圆的，可用宽度随 y 变化（竖中约 734u，安全区上沿只有约 548u），所以这里守三条规矩：
+//   ① 尺寸与字号全部以 --dshw-u 为单位 ⇒ 用户把挂件调大调小，卡片等比跟着缩，不用改代码；
+//   ② 画完量一次真实宽度，超出可用宽度就整体 scale 缩（planFitRoot）⇒ 换圆角矩形/窄框也不溢出；
+//   ③ 视觉参数与 docs/mockups/plan-tuner.html 同源（下面的 PLAN_VIS 就是那个页面导出的 JSON），
+//      用户拖好之后写 localStorage['dshw-plan-vis'] 就能覆盖，不必改代码。
+// shiftY：文字容器的中心（--dshw-vy 默认 36% ⇒ y=252）比椭圆圆心（y≈247）低 5u，
+// 补一下才真正居中；卡片很高（环直径 286u）时这 5u 也会影响上下留白，所以做成可调的。
+// v0.6.1（用户要求）：周/月两条进度条加粗（40 → 50u）、条上的时间刻度也加粗（3 → 5u），
+// 右列宽度 226 → 240u 同步加宽，否则加粗后的条会显得比上面的数字窄一截。
+var PLAN_VIS = { ring: 286, thick: 36, numf: 74, timeThick: 10, tick: 5, timeBarH: 0, barh: 50, labf: 46, valf: 48, rowgap: 11, colgap: 38, pad: -13, scale: 98, shiftX: -16, shiftY: -5 }
+var PLAN_VIS_KEY = 'dshw-plan-vis'
+// 自动收起时间：用户实测 30s 太长（"点开看完还得等它自己收"），改成 8s；
+// 点泡泡 / 再点角色 / Esc 都立即收，8s 只是没人管时的兜底。
+var PLAN_BUBBLE_TTL = 8000
+var PLAN_TIME_COL = '#5b7cff' // 时间维度固定蓝色：进度条上的刻度、环外那圈细弧都用它
+// 三个窗口的长度（毫秒）：用来把「还剩多久重置」反推成「这个窗口已经过了百分之几」
+var PLAN_WIN_MS = { rolling: 18000000, weekly: 604800000, monthly: 2592000000 }
+var PLAN_SVGNS = 'http://www.w3.org/2000/svg'
+// 视觉参数：默认值 + localStorage 局部覆盖（只认数字字段，坏 JSON / 缺字段一律回落默认）
+function planVis() {
+  try {
+    var raw = window.localStorage.getItem(PLAN_VIS_KEY)
+    if (!raw) return PLAN_VIS
+    var o = JSON.parse(raw)
+    if (!o || typeof o !== 'object') return PLAN_VIS
+    var out = {}
+    for (var k in PLAN_VIS) {
+      if (!Object.prototype.hasOwnProperty.call(PLAN_VIS, k)) continue
+      var n = Number(o[k])
+      out[k] = isFinite(n) ? n : PLAN_VIS[k]
+    }
+    return out
+  } catch (err) { return PLAN_VIS }
+}
+// 时间进度（0–100，整数）：窗口长度按 key 查表，resetAt 缺失时返回 null（宁可不画刻度也别瞎猜）
+function planElapsedPct(w) {
+  try {
+    w = w || {}
+    var total = Number(PLAN_WIN_MS[String(w.key || '')]) || 0
+    if (!total && planIsMonthWin(w)) total = PLAN_WIN_MS.monthly
+    if (!total) return null
+    var resetMs = apiPlanResetMs(w.resetAt)
+    if (resetMs === null) return null
+    var left = resetMs - Date.now()
+    if (!isFinite(left)) return null
+    if (left < 0) left = 0
+    if (left > total) left = total
+    return Math.round((1 - left / total) * 100)
+  } catch (err) { return null }
+}
+// 一个 createElement + textContent 的小包装（本文件全程不用 innerHTML 拼内容：
+// 模型名来自宿主与网络，拼 HTML 就是 issue #143 那一类 XSS 源）
+function planEl(tag, css, text) {
+  var el = document.createElement(tag)
+  if (css) el.style.cssText = css
+  if (text !== null && text !== undefined) el.textContent = String(text)
+  return el
+}
+// 字号/字重/行高单独写，不用 font 简写：简写里塞 calc() 在部分内核上会被整条丢掉
+function planFont(el, size, weight, lineHeight, color) {
+  try {
+    el.style.fontSize = size
+    el.style.fontWeight = String(weight)
+    el.style.lineHeight = String(lineHeight)
+    el.style.fontFamily = 'system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif'
+    if (color) el.style.color = color
+  } catch (err) {}
+  return el
+}
+function planSvgEl(tag, attrs) {
+  var el = document.createElementNS(PLAN_SVGNS, tag)
+  if (attrs) for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, String(attrs[k])) }
+  return el
+}
+// 进度环：外圈细弧 = 时间进度（蓝），内圈粗弧 = 额度已用（按用量变色）
+function planRing(g, V, w, pct, elapsed, color) {
+  var D = V.ring
+  var gap = 4
+  var tT = V.timeThick > 0 ? V.timeThick : 0
+  var wrap = planEl('div', 'position:relative;flex:0 0 auto;width:' + g(D) + ';height:' + g(D))
+  var svg = planSvgEl('svg', { viewBox: '0 0 ' + D + ' ' + D, width: '100%', height: '100%', style: 'position:absolute;left:0;top:0' })
+  function pair(r, sw, p, c) {
+    if (!(r > 0) || !(sw > 0)) return
+    svg.appendChild(planSvgEl('circle', { cx: D / 2, cy: D / 2, r: r, fill: 'none', stroke: 'rgba(120,135,170,.16)', 'stroke-width': sw }))
+    var C = 2 * Math.PI * r
+    var v = Math.max(0, Math.min(100, Number(p) || 0))
+    var len = C * v / 100
+    svg.appendChild(planSvgEl('circle', {
+      cx: D / 2, cy: D / 2, r: r, fill: 'none', stroke: c, 'stroke-width': sw,
+      'stroke-linecap': 'round',
+      'stroke-dasharray': len.toFixed(2) + ' ' + (C - len + 0.01).toFixed(2),
+      transform: 'rotate(-90 ' + (D / 2) + ' ' + (D / 2) + ')'
+    }))
+  }
+  if (tT > 0 && elapsed !== null) pair(D / 2 - tT / 2, tT, elapsed, PLAN_TIME_COL)
+  pair(D / 2 - (tT ? tT + gap : 0) - V.thick / 2, V.thick, pct, color)
+  wrap.appendChild(svg)
+  var cen = planEl('div', 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-align:center')
+  cen.appendChild(planFont(planEl('span', null, String((w && w.label) || (w && w.key) || '额度')), g(V.labf * 0.62), 800, 1, '#42568f'))
+  cen.appendChild(planFont(planEl('span', 'margin-top:' + g(5) + ';letter-spacing:-.03em', planIsMonthWin(w) ? planMonthScoreText(pct) : apiPlanPctText(pct)), g(V.numf), 800, 1, color))
+  // resetAt 缺失时 apiPlanResetMs 给 null：这时不写「即将重置」——那是错的（不是快重置了，是压根没这个字段）
+  var cdMs = null
+  try { cdMs = apiPlanResetMs(w && w.resetAt) } catch (err) { cdMs = null }
+  var cdTxt = (cdMs === null) ? '重置未知' : (apiPlanCountdownShortText(cdMs) || '')
+  if (cdTxt) cen.appendChild(planFont(planEl('span', 'margin-top:' + g(4) + ';white-space:nowrap', cdTxt), g(V.labf * 0.56), 700, 1.3, '#7d8bb0'))
+  wrap.appendChild(cen)
+  return wrap
+}
+// 右侧一行：标签 + 右对齐数字（月额度带 /30 槽位，槽位固定宽度 ⇒ 两个数字的右边界对齐）
+function planRow(g, V, w, pct, elapsed, color) {
+  var row = planEl('div', 'width:' + g(240))
+  var top = planEl('div', 'display:flex;align-items:baseline')
+  top.appendChild(planFont(planEl('span', 'white-space:nowrap', String((w && w.label) || (w && w.key) || '额度')), g(V.labf), 700, 1, '#42568f'))
+  var valTxt = planIsMonthWin(w) ? planMonthScoreText(pct) : apiPlanPctText(pct)
+  top.appendChild(planFont(planEl('span', 'margin-left:auto;letter-spacing:-.02em;white-space:nowrap;text-align:right', valTxt), g(V.valf), 800, 1, color))
+  // /30 槽位宽度固定：有它没它都占同样宽 ⇒「31%」和「26.1」的数字右边界对齐（用户 m00603 点名要的）
+  var slot = planFont(planEl('span', 'white-space:nowrap', planIsMonthWin(w) ? (' /' + PLAN_MONTH_SCALE) : ''), g(V.valf * 0.5), 700, 1, '#8b98b8')
+  try { slot.style.width = g(V.valf * 1.35) } catch (err) {}
+  top.appendChild(slot)
+  row.appendChild(top)
+  var bar = planEl('div', 'position:relative;height:' + g(V.barh) + ';margin-top:' + g(7) + ';border-radius:999px;background:rgba(120,135,170,.16)')
+  bar.appendChild(planEl('div', 'width:' + pct + '%;height:100%;border-radius:999px;background:' + color))
+  // 同一条上再标一个时间刻度：条形到哪儿 = 额度用了多少，竖线到哪儿 = 这个窗口过了多少
+  if (elapsed !== null && V.tick > 0) {
+    bar.appendChild(planEl('div', 'position:absolute;top:' + g(-3) + ';bottom:' + g(-3) + ';left:calc(' + elapsed + '% - ' + g(V.tick / 2) + ');width:' + g(V.tick) + ';border-radius:999px;background:' + PLAN_TIME_COL + ';box-shadow:0 0 0 ' + g(1) + ' #fff'))
+  }
+  row.appendChild(bar)
+  if (V.timeBarH > 0 && elapsed !== null) {
+    var tbar = planEl('div', 'position:relative;height:' + g(V.timeBarH) + ';margin-top:' + g(5) + ';border-radius:999999px;background:rgba(120,135,170,.14)')
+    tbar.appendChild(planEl('div', 'width:' + elapsed + '%;height:100%;border-radius:999px;background:' + PLAN_TIME_COL))
+    row.appendChild(tbar)
+  }
+  return row
+}
+// 底部「本轮增量」脚注（v0.6.1）：数据来自宿主 last-turn.json 的 planDelta —— 本轮结束那一刻前后两次采样的差。
+// 只挂 10 分钟内的那一轮；△ 全部为 0（整数步进的接口常见）时只显示 token 行，不硬凑一个 "+0%"。
+function planTurnFootEl(g, V) {
+  try {
+    if (!planTurnAt || (Date.now() - planTurnAt > PLAN_TURN_FOOT_MS)) return null
+    var tokTxt = (planTurnTok > 0) ? ('本轮 ' + apiFmtTokens(planTurnTok) + ' tok') : ''
+    var moneyTxt = ''
+    try { if (planCfg().hideMoney === false && planTurnCost !== null && isFinite(planTurnCost)) moneyTxt = '¥' + planTurnCost.toFixed(4) } catch (err) {}
+    var head = [tokTxt, moneyTxt].filter(function (x) { return !!x }).join(' · ')
+    // 一个窗口一行：右列只有 240u 宽，横着排成一长条会被椭圆的窄处裁掉（实测被裁过）
+    var segs = []
+    try {
+      var list0 = (planTurnDelta && planTurnDelta.delta) || []
+      var aft0 = (planTurnDelta && planTurnDelta.after) || []
+      for (var q = 0; q < list0.length && segs.length < 3; q++) {
+        var d0 = list0[q] || {}
+        var lab0 = String(d0.label || d0.key || '')
+        if (!lab0) continue
+        if (d0.wrapped) { segs.push({ txt: lab0 + ' 已重置', c: '#8b98b8' }); continue }
+        var v0 = Number(d0.deltaPct)
+        if (!isFinite(v0)) continue
+        v0 = Math.max(0, v0)
+        if (v0 <= 0) continue
+        var p0 = -1
+        for (var q2 = 0; q2 < aft0.length; q2++) { if (aft0[q2] && aft0[q2].key === d0.key) p0 = Number(aft0[q2].usedPct) }
+        segs.push({ txt: lab0 + ' ▲ ' + planWinDeltaText(d0, v0), c: isFinite(p0) ? planBarColor(p0) : '#3f57a8' })
+      }
+    } catch (err) {}
+    if (!head && !segs.length) return null
+    // 与上面两条同宽（240u）并右对齐：增量右边界和进度条右边界对齐，看起来是一列，不是飘着的注释
+    var box = planEl('div', 'display:flex;flex-direction:column;align-items:flex-end;width:' + g(240) + ';margin-top:' + g(6) + ';white-space:nowrap')
+    if (head) box.appendChild(planFont(planEl('div', null, head), g(V.labf * 0.6), 700, 1.2, '#9fb0d9'))
+    // 每个窗口一行，颜色 = 该窗口当前的用量色（绿/琥珀/红）：这轮把谁顶到危险区一眼就看出来
+    for (var m = 0; m < segs.length; m++) {
+      box.appendChild(planFont(planEl('div', 'margin-top:' + g(3) + ';letter-spacing:.01em;text-align:right', segs[m].txt), g(V.labf * 0.66), 800, 1.2, segs[m].c))
+    }
+    return box
+  } catch (err) { return null }
+}
+// 气泡里画不下的兜底：量一次实际宽度，超了就整体缩（气泡宽度是用户可调的，不能写死）
+function planFitRoot(root, container) {
+  try {
+    var avail = container && container.clientWidth ? container.clientWidth : 0
+    var need = root ? root.getBoundingClientRect().width : 0
+    if (avail > 0 && need > avail * 0.98) {
+      var f2 = (avail * 0.98) / need
+      if (f2 > 0.2) root.style.transform = root.style.transform + ' scale(' + f2.toFixed(3) + ')'
+    }
+  } catch (err) {}
+}
+// 画整张卡（数据全在 planCache 里；pollPlan 拉到新数据后 planRepaint 就地重画）
+function planRenderInto(container) {
+  try {
+    if (!container) return
+    bubbleClearModuleRows() // 只清模块行，别把 label/amount/hint 三行从 DOM 里摘掉（别处还要复用）
+    try { labelEl.style.display = 'none'; amountEl.style.display = 'none'; hintEl.style.display = 'none' } catch (err) {}
+    var V = planVis()
+    var k = (isFinite(V.scale) ? V.scale : 100) / 100
+    function g(n) { return planU(n * k) }
+    // v0.6.1：外层改成纵向 —— 上排是「环 + 右列两条」，底部再挂一行本轮增量脚注（有才挂）
+    var root = planEl('div', 'display:flex;flex-direction:column;align-items:center;justify-content:center;white-space:nowrap;padding-top:' + g(V.pad) + ';transform:translate(' + g(V.shiftX) + ',' + g(V.shiftY) + ')')
+    root.className = 'dshwv-trow'
+    var top = planEl('div', 'display:flex;align-items:center;justify-content:center')
+    var act = (planCache && planCache.active) || null
+    if (!act) {
+      // 没有额度接口：字体小两档，两行说明白去哪儿配，而不是弹一个空壳
+      var box = planEl('div', 'display:flex;flex-direction:column;align-items:center;text-align:center;white-space:nowrap;max-width:' + g(600))
+      box.appendChild(planFont(planEl('div', null, '没有订阅额度接口'), g(56), 800, 1.2, '#203170'))
+      box.appendChild(planFont(planEl('div', 'margin-top:' + g(12), '模型设置里把模板改成'), g(40), 400, 1.4, '#7d8bb0'))
+      box.appendChild(planFont(planEl('div', 'margin-top:' + g(4), 'OpenCode Go（订阅）'), g(40), 700, 1.4, '#42568f'))
+      root.appendChild(box)
+      container.appendChild(root)
+      return
+    }
+    var wins = (act.windows && act.windows.length) ? act.windows : [{ key: 'usage', label: '额度', usedPct: act.usedPct, resetAt: act.resetAt }]
+    // 主环放「最短的窗口」（一般是 5h），其余窗口排成右侧两行
+    var ringIdx = 0
+    for (var i = 0; i < wins.length; i++) { if (String((wins[i] || {}).key || '') === 'rolling') { ringIdx = i; break } }
+    var rw = wins[ringIdx] || {}
+    var rpct = Math.max(0, Math.min(100, Number(rw.usedPct) || 0))
+    top.appendChild(planRing(g, V, rw, rpct, planElapsedPct(rw), planBarColor(rpct)))
+    var col = planEl('div', 'display:flex;flex-direction:column;gap:' + g(V.rowgap))
+    for (var j2 = 0; j2 < wins.length; j2++) {
+      if (j2 === ringIdx) continue
+      var w = wins[j2] || {}
+      var pct = Math.max(0, Math.min(100, Number(w.usedPct) || 0))
+      col.appendChild(planRow(g, V, w, pct, planElapsedPct(w), planBarColor(pct)))
+    }
+    if (col.firstChild) {
+      try { top.style.gap = g(V.colgap) } catch (err) {}
+      // 脚注跟在两条后面、仍在右列里：右列底边不会超过环的底边 ⇒ 永远不会被椭圆下沿裁到
+      var foot = planTurnFootEl(g, V)
+      if (foot) col.appendChild(foot)
+      top.appendChild(col)
+    }
+    root.appendChild(top)
+    container.appendChild(root)
+    planFitRoot(root, container)
+  } catch (err) {}
+}
+// 当前泡泡是不是额度卡（whaleSysTick 的占用判断、repaint 都靠它，替代了模态面板时代的 planPanelIsOpen）
+function planBubbleIsOpen() {
+  try { return !!(bubbleShown && bubbleScene && bubbleScene.kind === 'plan') } catch (err) { return false }
+}
+function planRenderScene() {
+  try { planRenderInto(textBox) } catch (err) {}
+}
+// 打开额度卡（F1）。force=true：不管缓存年龄都补拉一次（菜单入口用）
+function showPlanCard(force) {
+  try {
+    // 气泡被关掉的用户（设置里 bubbleOn=false）就不再硬塞：返回 false，调用方落回原有逻辑
+    if (!bubbleOn || !bubbleBox || !textBox) return false
+    sceneOpen('plan', planRenderScene, PLAN_BUBBLE_TTL)
+    // 先出首帧再补拉：缓存没过期就只画不请求，过期了在后台拉，拉到后 planRepaint 就地重画
+    var stale = !planCacheAt || (Date.now() - planCacheAt > PLAN_STALE_MS)
+    if (force || stale) pollPlan(true)
+    return true
+  } catch (err) { return false }
+}
+// 收起额度卡（点泡泡 / 再点角色 / 到点自动收 都走这里）
+function hidePlanCard() {
+  try { hideBubble() } catch (err) {}
+}
+// 卡开着时重画（拉到新数据，或宿主从有额度变成 active=null）
+function planRepaint() {
+  try { if (planBubbleIsOpen()) planRenderScene() } catch (err) {}
+}
+// 菜单入口（F5）：用户明确想看 ⇒ 强制刷新一次；没有额度模型时也把卡打开说清原因
+function planMenuOpen() {
+  try {
+    closeMenu()
+    if (!planActive()) pollPlan(true) // 可能只是首次还没来得及拉：补一次，卡里会说明没有额度接口
+    showPlanCard(true)
+  } catch (err) {}
+}
+// 菜单按钮的"能不能用"状态（有 active 才亮）：每次拉到数据后同步一次
+function planMenuSync() {
+  try {
+    if (!planMenuBtn) return
+    var off = !planActive()
+    planMenuBtn.style.opacity = off ? '0.55' : ''
+    planMenuBtn.title = off
+      ? '当前模型没有订阅额度接口（配了 quota 的模型才显示额度）'
+      : '查看当前模型 5h / 周 / 月 的额度用量与重置倒计时'
+  } catch (err) {}
+}
+
+// ---- 极简环境桩（只补额度卡用得到的那几个）----
+function planU(n){ return 'calc(var(--dshw-u) * ' + n + ')' }
+function planBarColor(pct){ var p=Number(pct)||0; if(p>=85) return '#e0433f'; if(p>=60) return '#e0a23f'; return '#2f9e63' }
+var PLAN_MONTH_SCALE = 30
+function planIsMonthWin(w){ w=w||{}; var k=String(w.key||''), l=String(w.label||''); return k==='monthly'||k==='month'||l==='月'||l==='month' }
+function planMonthScoreText(pct){ var n=(Number(pct)||0)*PLAN_MONTH_SCALE/100; var r=Math.round(n*10)/10; return String(r) }
+function apiPlanPctText(v){ var n=Number(v); if(!isFinite(n)) n=0; return Math.round(n)+'%' }
+function apiPlanResetMs(t){ if(t===null||t===undefined||t==='') return null; var n=Number(t); if(isFinite(n)&&n>1e12) return n; if(isFinite(n)&&n>1e9) return n*1000; var d=Date.parse(String(t)); return isFinite(d)?d:null }
+function apiPlanCountdownShortText(ms){ var left=(Number(ms)||0)-Date.now(); if(left<=0) return '即将重置'; var m=Math.round(left/60000); if(m<60) return '剩 '+m+'m'; var h=Math.floor(m/60), r=m%60; return '剩 '+h+'h'+(r<10?'0'+r:r)+'m' }
+function bubbleClearModuleRows(){}
+var labelEl={style:{}}, amountEl={style:{}}, hintEl={style:{}}
+var bubbleShown=true, bubbleScene={kind:'plan'}
+var planCache=null, planCacheAt=0
+function planRepaint(){}
+function planCheckAlerts(){}
+function planMenuSync(){}
+function pollPlan(){}
+function sceneOpen(){}
+function hideBubble(){}
+function planCfg(){ return {} }
+function closeMenu(){}
+var planMenuBtn=null
+// 这两组在真实文件里定义在额度卡区块**之前**（last-turn 那一段），预览页要自己补
+var planTurnDelta=null, planTurnTok=0, planTurnCost=null, planTurnAt=0, PLAN_TURN_FOOT_MS=600000
+function apiFmtTokens(n){ n=Number(n)||0; if(n>=10000) return (n/10000).toFixed(1).replace(/\.0$/,'')+'万'; return String(Math.round(n)) }
+function planWinDeltaText(d,v){ var n=Number(v)||0; return planIsMonthWin(d) ? ('+'+String(Math.round(n*0.3*10)/10).replace(/\.0$/,'')+' 分') : ('+'+n+'%') }
+function planDeltaText(pd){ try{ var l=(pd&&pd.delta)||[], o=[]; for(var i=0;i<l.length&&o.length<3;i++){ var d=l[i]||{}; var lab=String(d.label||d.key||''); if(!lab) continue; if(d.wrapped){o.push(lab+' 已重置');continue} var v=Number(d.deltaPct); if(!isFinite(v)) continue; v=Math.max(0,v); if(v<=0) continue; o.push(lab+' '+planWinDeltaText(d,v)) } return o.join(' · ') }catch(e){ return '' } }
+
+
+var now = Date.now()
+var CASES = [
+  ['三窗口 · 5h 62%（琥珀）/ 周 31% / 月 87%', 364, {wins:[
+    {key:'rolling',label:'5h',usedPct:62,resetAt:new Date(now+2*3600e3+12*60e3).toISOString()},
+    {key:'weekly',label:'周',usedPct:31,resetAt:new Date(now+3*86400e3).toISOString()},
+    {key:'monthly',label:'月',usedPct:87,resetAt:new Date(now+20*86400e3).toISOString()}]}],
+  ['同上，挂件缩到 260px', 260, null],
+  ['同上，挂件放大到 520px', 520, null],
+  ['本轮结束自动弹卡（带增量脚注）', 420, {wins:[
+    {key:'rolling',label:'5h',usedPct:62,resetAt:new Date(now+2*3600e3+12*60e3).toISOString()},
+    {key:'weekly',label:'周',usedPct:31,resetAt:new Date(now+3*86400e3).toISOString()},
+    {key:'monthly',label:'月',usedPct:87,resetAt:new Date(now+20*86400e3).toISOString()}], foot:true}],
+  ['没有额度接口（active = null）', 364, {null:true}]
+]
+var app = document.getElementById('app')
+CASES.forEach(function(c){
+  var wrap = document.createElement('div'); wrap.className='row'
+  var h = document.createElement('h1'); h.textContent = c[0]; wrap.appendChild(h)
+  var stage = document.createElement('div'); stage.className='stage'
+  var bub = document.createElement('div'); bub.className='bub'; bub.style.width = c[1]+'px'
+  bub.style.setProperty('--dshw-u', (c[1]/1026)+'px')
+  var svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','shape'); svg.setAttribute('viewBox','0 0 1026 700')
+  var path = document.createElementNS('http://www.w3.org/2000/svg','path')
+  path.setAttribute('d','M 827 248 A 373 232 0 1 0 81 246 A 373 232 0 0 0 301 465 A 57 32 10 0 0 413 484 A 373 232 0 0 0 827 248 Z')
+  path.setAttribute('fill','#f4f8ff'); path.setAttribute('stroke','#203170'); path.setAttribute('stroke-width','14'); path.setAttribute('stroke-linejoin','round')
+  svg.appendChild(path)
+  var e1 = document.createElementNS('http://www.w3.org/2000/svg','ellipse'); e1.setAttribute('cx','352'); e1.setAttribute('cy','561'); e1.setAttribute('rx','37.5'); e1.setAttribute('ry','26'); e1.setAttribute('fill','#f4f8ff'); e1.setAttribute('stroke','#203170'); e1.setAttribute('stroke-width','12')
+  var e2 = document.createElementNS('http://www.w3.org/2000/svg','ellipse'); e2.setAttribute('cx','442'); e2.setAttribute('cy','646'); e2.setAttribute('rx','24.5'); e2.setAttribute('ry','18'); e2.setAttribute('fill','#f4f8ff'); e2.setAttribute('stroke','#203170'); e2.setAttribute('stroke-width','12')
+  svg.appendChild(e1); svg.appendChild(e2)
+  bub.appendChild(svg)
+  var tb = document.createElement('div'); tb.className='text'
+  bub.appendChild(tb)
+  stage.appendChild(bub)
+  var tag = document.createElement('p'); tag.className='tag'; tag.textContent = c[1]+'px（u = '+(c[1]/1026).toFixed(3)+'）'
+  wrap.appendChild(stage); wrap.appendChild(tag)
+  if (c[2] && c[2].wins) planCache = {ok:true, active:{id:'oc-go',name:'OpenCode Go',kind:'quota',usedPct:62,windows:c[2].wins}}
+  else if (c[2] && c[2].null) planCache = {ok:true, active:null, models:[]}
+  if (c[2] && c[2].foot) {
+    planTurnAt = Date.now(); planTurnTok = 12345; planTurnCost = 0.0031
+    planTurnDelta = {modelId:'oc-go',spanMs:42000,
+      before:[{key:'rolling',usedPct:61.4},{key:'weekly',usedPct:30.7},{key:'monthly',usedPct:86.4}],
+      after:[{key:'rolling',usedPct:62},{key:'weekly',usedPct:31},{key:'monthly',usedPct:87}],
+      delta:[{key:'rolling',label:'5h',deltaPct:0.6,usedPct:62,wrapped:false},{key:'weekly',label:'周',deltaPct:0.3,usedPct:31,wrapped:false},{key:'monthly',label:'月',deltaPct:0.6,usedPct:87,wrapped:false}]}
+  } else { planTurnAt = 0; planTurnDelta = null }
+  planRenderInto(tb)
+  app.appendChild(wrap)
+})
+</script>
