@@ -40,7 +40,8 @@ dsh-whale-widget/
 │
 ├── lib/
 │   ├── index.js                  3,953 行   宿主侧本体：23 条路由 + 记账接线 + 音效/图片/角色服务
-│   └── accounting.mjs              252 行   记账内核：定点金额运算 + 余额观测/校正账本
+│   ├── accounting.mjs              252 行   记账内核：定点金额运算 + 余额观测/校正账本
+│   └── music.mjs                          可选 music 事件订阅与当前歌词投影
 │
 ├── assets/
 │   ├── whale-widget.js          16,853 行   前端挂件本体（**宿主按 mtime 热读这个单文件**）
