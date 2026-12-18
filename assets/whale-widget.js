@@ -650,6 +650,11 @@ var css = [
   '.dshwv-period{font-size:calc(var(--dshw-u) * 104);font-weight:800;line-height:1.05}',
   '.dshwv-wrap{white-space:normal;max-width:calc(var(--dshw-u) * 560);line-height:1.2}',
   '.dshwv-hint{font-size:calc(var(--dshw-u) * 56);color:#9fb0d9;letter-spacing:.02em;margin-top:calc(var(--dshw-u) * 9);min-height:calc(var(--dshw-u) * 64);line-height:1.15}',
+  // 空闲歌词不复用余额金额的大字/粗体。颜色继承当前泡泡框的文字色，兼容自定义框与深浅配色。
+  '.dshwv-pop-music .dshwv-text{gap:calc(var(--dshw-u) * 10);width:70%}',
+  '.dshwv-pop-music .dshwv-label{font-size:calc(var(--dshw-u) * 40);font-weight:500;letter-spacing:.02em;color:inherit;opacity:.68}',
+  '.dshwv-pop-music .dshwv-amount{font-size:calc(var(--dshw-u) * 64);font-weight:600;line-height:1.32;max-width:100%;white-space:normal;overflow-wrap:break-word;color:inherit}',
+  '.dshwv-pop-music .dshwv-hint{font-size:calc(var(--dshw-u) * 36);font-weight:400;line-height:1.25;min-height:0;margin-top:0;letter-spacing:0;max-width:100%;white-space:normal;color:inherit;opacity:.62}',
   '.dshwv-menu-btn{position:absolute;top:calc(40.55% + 4px);right:4px;width:26px;height:26px;border:none;border-radius:6px;background:rgba(32,49,112,.85);cursor:pointer;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;z-index:2;opacity:0;transition:opacity .15s ease}',
   '.dshwv-menu-btn.dshwv-menu-btn-visible{opacity:1}',
   '.dshwv-menu-btn span{display:block;width:14px;height:2px;background:#fff;border-radius:1px}',
@@ -17257,6 +17262,7 @@ function bubbleCloseVisual() {
     gifFadeTimer = null
     try { gifEl.style.display = 'none' } catch (err) {}
   }, 240)
+  musicIdleOwnership()
 }
 // 打开场景:统一清场 → 重置内容层 → 渲染 → 开框 → 布 TTL
 // 清掉 textBox 里遗留的模块行(自定义场景切走/关闭时,防止叠到默认/消耗内容上)
@@ -17288,6 +17294,8 @@ function sceneOpen(kind, renderFn, ttlMs) {
   try { textBox.style.transition = ''; textBox.style.opacity = '' } catch (err) {}
   bubbleScene = { kind: kind, ttlMs: ttlMs || 0 }
   bubbleShown = true
+  try { bubbleBox.classList.toggle('dshwv-pop-music', kind === 'music') } catch (err) {}
+  musicIdleOwnership()
   costBubbleActive = (kind === 'cost')
   bubbleRandomActive = (kind === 'random')
   lastHintText = null // 内容整体重置,提示行走“首次直写”,避免半途淡出残留
@@ -19881,6 +19889,7 @@ function toggleMenu() {
   // 汉堡按钮关闭菜单时同样复位用量子界面(用量态时滑回主菜单态,
   // 主菜单态时 hideUsageSub 守卫直接返回),避免下次打开仍停留在用量视图
   if (!menuOpen) { closeUsagePanel(); closeAboutPanel() }
+  musicIdleSync()
 }
 function closeMenu() {
   menuOpen = false
@@ -19892,6 +19901,7 @@ function closeMenu() {
   closeAboutPanel()
   root.style.transition = ''
   snapCheck()
+  musicIdleSync()
 }
 function snapCheck() {
   if (!snapConfig || snapConfig.mode === 'off') return
@@ -22278,6 +22288,87 @@ function pollWaitState() {
       .catch(function () {})
   } catch (err) {}
 }
+// ===== 空闲歌词：dsh-whale-music 的可选、低优先级待机场景 =====
+// 数据源只给当前行，轮询不会搬整份歌词。手动泡泡、系统提示、悬停、按压、拖拽和菜单始终优先；
+// 点击歌词或角色会先收起歌词，再走原有交互，不会把一次点击吞掉。
+var musicIdleData = null
+var musicIdleKey = ''
+var musicIdleHover = false
+var musicIdleHoldUntil = 0
+var musicIdleBusy = false
+var musicIdleTimer = null
+function musicIdleCanShow() {
+  return !!(bubbleOn && musicIdleData && musicIdleData.available && musicIdleData.text &&
+    !musicIdleHover && Date.now() >= musicIdleHoldUntil && !document.hidden &&
+    !(drag && drag.active) && !menuOpen && !whaleSysItem && !(whaleSysQueue && whaleSysQueue.length))
+}
+function musicIdleRender(data) {
+  var title = String(data.title || '正在播放')
+  var sub = String(data.translation || data.artist || '')
+  applyBubbleLines([
+    { t: '♪ ' + title, s: 'A', c: '', w: false },
+    { t: String(data.text || ''), s: 'B', c: '', w: true },
+    sub ? { t: sub, s: 'C', c: '', w: true } : null,
+  ])
+}
+function musicIdleOwnership() {
+  try {
+    var active = !!(bubbleShown && bubbleScene && bubbleScene.kind === 'music')
+    var html = document.documentElement
+    if (html.hasAttribute('data-dshw-music-active') === active) return
+    html.toggleAttribute('data-dshw-music-active', active)
+    document.dispatchEvent(new CustomEvent('dsh-whale-music/ownership'))
+  } catch (err) {}
+}
+function musicIdleHide() {
+  if (bubbleScene && bubbleScene.kind === 'music') hideBubble()
+  musicIdleKey = ''
+  musicIdleOwnership()
+}
+function musicIdleSync() {
+  try {
+    var showing = !!(bubbleScene && bubbleScene.kind === 'music')
+    if (showing && !musicIdleCanShow()) { musicIdleHide(); return }
+    if (!showing && (bubbleShown || !musicIdleCanShow())) return
+    var data = musicIdleData
+    var key = String(data.key || [data.title, data.artist, data.text].join('|'))
+    if (showing && key === musicIdleKey) return
+    musicIdleKey = key
+    applyDefaultFrame()
+    sceneOpen('music', function () { musicIdleRender(data) }, 0)
+    musicIdleOwnership()
+  } catch (err) {}
+}
+function musicIdleInteract() {
+  musicIdleHoldUntil = Date.now() + 2200
+  if (bubbleScene && bubbleScene.kind === 'music') musicIdleHide()
+}
+try {
+  root.addEventListener('pointerenter', function () {
+    musicIdleHover = true
+    musicIdleInteract()
+  })
+  root.addEventListener('pointerleave', function () {
+    musicIdleHover = false
+    musicIdleSync()
+  })
+  root.addEventListener('pointerdown', musicIdleInteract, true)
+} catch (err) {}
+function musicIdlePoll() {
+  if (musicIdleBusy) return
+  musicIdleBusy = true
+  fetch('/dsh-whale/music.json', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('music unavailable'); return r.json() })
+    .then(function (d) { musicIdleData = d && d.ok ? d : null; musicIdleSync() })
+    .catch(function () { musicIdleData = null; musicIdleSync() })
+    .finally(function () {
+      musicIdleBusy = false
+      clearTimeout(musicIdleTimer)
+      musicIdleTimer = setTimeout(musicIdlePoll, document.hidden ? 1500 : 450)
+    })
+}
+musicIdlePoll()
+
 function pollLastTurn() {
   try {
     fetch(LAST_TURN_URL, { cache: 'no-store' })
