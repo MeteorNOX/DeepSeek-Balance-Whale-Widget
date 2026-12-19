@@ -117,6 +117,9 @@ function dshwvAudioIdleArm() {
 // 那些沙箱里不一定声明了 soundOn —— typeof 对未声明的标识符是安全的，裸引用会直接抛
 // ReferenceError 把整段沙箱打断。真机上 soundOn 一定存在，行为不受影响。
 function dshwvSoundOff() {
+  // 独立窗口开着时，DSH 页内这一份挂件会让位（隐藏 + 静音，见 dshwvSyncNativeWindow）：
+  // 两份挂件跑的是同一套 1 秒轮询，不让位就会同一件事响两遍、屏幕上出现两只鲸鱼。
+  try { if (window.__dshwNativeYield === true) return true } catch (err) {}
   try { return typeof soundOn !== 'undefined' && soundOn === false } catch (err) { return false }
 }
 function dshwvAudio() {
@@ -2196,6 +2199,39 @@ var rowHide = menuRow()
 rowHide.appendChild(menuLabel('隐藏菜单按钮'))
 rowHide.appendChild(menuHideToggle)
 menuBox.appendChild(rowHide)
+
+// 本机功能只在宿主确认可用后显示。
+var NATIVE_WINDOW_URL = '/dsh-whale/window.json'
+var dshwInNativeWindow = window.__dshwNativeWindow === true
+var localWidget = isLocalWidgetPage(window.location)
+var presenterActive = localWidget ? null : true
+var presenterGeneration = -1
+var speechEnabled = false
+function isLocalWidgetPage(loc) {
+  if (!loc) return false
+  if (loc.protocol === 'dsh-app:') return loc.hostname === 'app'
+  return /^https?:$/.test(loc.protocol) && /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(loc.hostname)
+}
+function localToggle(label, title, action) {
+  var row = menuRow()
+  row.style.display = 'none'
+  var input = document.createElement('input')
+  input.type = 'checkbox'
+  input.className = 'dshwv-check'
+  input.title = title
+  input.addEventListener('change', function () {
+    var command = action === 'window' ? (input.checked ? 'open' : 'close') : action
+    changeWindowSetting(command, input.checked)
+  })
+  row.appendChild(menuLabel(label))
+  row.appendChild(input)
+  menuBox.appendChild(row)
+  return input
+}
+var nativeWindowToggle = localToggle('独立窗口', '在 Windows 桌面显示小鲸鱼', 'window')
+var nativeTopmostToggle = localToggle('独立窗口置顶', '保持在其他窗口上方', 'topmost')
+var speechToggle = localToggle('本机语音字幕', '允许当前页面读取并显示本机 8793 端口的语音字幕', 'speech')
+
 // —— Codex 本机统计开关（issue #116）：v748 起**从主菜单挪进「Codex 模型的设置子菜单」** ——
 // 主菜单不再有这一项（它对没配 Codex 模型的用户没有意义）。宿主侧同样按"有没有 Codex 模型"兜底：
 // 没配 → 默认关闭、完全不扫 ~/.codex/sessions。这里只保留一个"当前挂载的那个复选框"的引用，
@@ -6837,6 +6873,7 @@ function usageAppendLine(body, m, below, amount) {
   } catch (err) {}
 }
 function checkUsageAlerts(balance, todayUsage) {
+  if (!presenterActive) return
   try {
     if (!usageSet) return
     var a = usageSet.alert
@@ -6845,9 +6882,11 @@ function checkUsageAlerts(balance, todayUsage) {
       if (isFinite(below) && typeof balance === 'number' && balance > 0 && balance <= below) {
         if (!usageAlertBelowFired) {
           usageAlertBelowFired = true
+          rememberPresentation({ alert: true })
           showUsagePopup('余额预警', usageRemindLinesOf(a, true), below, null, 2, a)
         }
       } else if (typeof balance === 'number' && balance > below) {
+        if (usageAlertBelowFired) rememberPresentation({ alert: false })
         usageAlertBelowFired = false
       }
     }
@@ -6858,6 +6897,7 @@ function checkUsageAlerts(balance, todayUsage) {
         var key = usageTodayKeyStr() + ':' + String(amt)
         if (usageBudgetFiredKey !== key) {
           usageBudgetFiredKey = key
+          rememberPresentation({ budget: key })
           showUsagePopup('今日预算提醒', usageRemindLinesOf(b, false), null, amt, 1, b)
         }
       }
@@ -6866,6 +6906,7 @@ function checkUsageAlerts(balance, todayUsage) {
 }
 // 自定义 API 模型：按各模型自己的余额/今日已用检查提醒（数据来自 api-models.json 轮询）
 function runApiModelAlerts() {
+  if (!presenterActive) return
   try {
     if (!usageSet) return
     var ms = usageSet.models || {}
@@ -17272,7 +17313,7 @@ function sceneOpen(kind, renderFn, ttlMs) {
   //   队列泡泡（normal/random/custom）由 bubbleShowSeqNext() 在调用前按该项的框画好。
   // v851（第 4 条）：系统泡泡现在**各自也能选框**（usageSet.<kind>.frameId）——没选才跟随保底。
   try {
-    if (kind === 'cost' || kind === 'alert' || kind === 'wait') {
+    if (kind === 'cost' || kind === 'alert' || kind === 'wait' || kind === 'speech') {
       var sysFid = sysFrameIdOf(kind)
       if (sysFid && frameById(sysFid)) {
         // 走渲染器同一套：内置框/找不到的 id 会自动回落（resolveFrameForStep 的三级回退）
@@ -17289,6 +17330,7 @@ function sceneOpen(kind, renderFn, ttlMs) {
   bubbleScene = { kind: kind, ttlMs: ttlMs || 0 }
   bubbleShown = true
   costBubbleActive = (kind === 'cost')
+  waitShown = (kind === 'wait')
   bubbleRandomActive = (kind === 'random')
   lastHintText = null // 内容整体重置,提示行走“首次直写”,避免半途淡出残留
   function finish() {
@@ -18583,15 +18625,10 @@ function bubbleRowsTo(parentEl, mods) {
 // 当前泡泡正在显示的模块列表(供场景切换时记录;显示期间不再即时整泡重绘,
 // 避免用户观看时内容被刷新打断——更新统一在“泡泡消失→下一次显示”的渲染采用最新 state)
 var bubbleLiveMods = null
-// v761（#161 C5）：当前是否正显示「等待交互」的常驻泡泡。只有真正渲染出等待内容时才置位，
-// 因此拿它做幂等判断（同名再次入队直接丢弃）不会把"排了队但还没轮到"的项误判成已显示。
+// 场景切换时立即更新，避免淡出期间沿用上一条等待状态。
 var waitShown = false
 function bubbleRenderModules(mods) {
   try {
-    // v761（#161 C5）：等待交互泡泡（kind:'wait'）从布场景到渲染都是同步完成的，所以真正的
-    // "已显示"标记放在这里取；其它场景/关闭路径会把 bubbleScene 置空或换 kind，因此
-    // 该标记不可能残留成"其实没显示却以为在显示"。
-    waitShown = !!(bubbleScene && bubbleScene.kind === 'wait')
     bubbleLiveMods = Array.isArray(mods) ? mods.slice() : null
     // 清掉旧模块行,隐藏老三行与 gif(它们仍保留在 DOM 供普通场景使用)
     gifEl.style.display = 'none'
@@ -18704,7 +18741,7 @@ function bubblePreviewInto(container, mods, widthPx, opts) {
 function whaleClick() {
   try {
     if (!bubbleOn) return
-    if (bubbleScene && (bubbleScene.kind === 'cost' || bubbleScene.kind === 'alert')) return // 消耗/预警提醒期间点鲸鱼不动作(点泡泡才关)
+    if (bubbleScene && (bubbleScene.kind === 'cost' || bubbleScene.kind === 'alert' || bubbleScene.kind === 'speech')) return // 消耗/预警/语音字幕期间点鲸鱼不动作(点泡泡才关)
     if (!bubbleShown) {
       bubbleRoundOn = true
       bubbleSeqIdx = 0
@@ -18741,6 +18778,13 @@ function bubbleNext() {
     //（设计意图是"别让误点把'正在等待你回答'收掉"），但真机上用户就是想把它点掉 ⇒ 改成：
     // 点泡泡 = 收起，并记住"这条挂起已被点掉"，pollWaitState 不再自动弹回（回答/批准或下一次新挂起照常）。
     if (bubbleScene && bubbleScene.kind === 'wait') { dismissWaitBubble(); return }
+    // 语音字幕：点一下收起这一句，同一条(rev)不再弹回；下一句照常出现
+    if (bubbleScene && bubbleScene.kind === 'speech') {
+      speechDismissedRev = whaleSysItem.rev
+      rememberPresentation({ speechDismissed: speechDismissedRev })
+      speechHide()
+      return
+    }
     // v761（#161 C5）曾在此处"等待交互泡泡点它不关"（必须等被回答/批准）——
     // v777 按用户反馈改成"可点关"，语义与实现见上面的 dismissWaitBubble()；这里不再拦截。
     if (bubbleRoundOn && bubbleSeqIdx < bubbleSeq.length) { bubbleShowSeqNext(); return }
@@ -18750,8 +18794,7 @@ function bubbleNext() {
 // —— 覆盖旧实现 ——
 function showBubble() {
   // 通用打开(余额变化等事件):当作“开新轮从第1项”,打断当前手动/随机内容
-  if (!bubbleOn) return
-  if (costBubbleActive) return
+  if (!bubbleOn || !presenterActive || whaleSysItem || costBubbleActive || waitShown) return
   bubbleRoundOn = true
   bubbleSeqIdx = 0
   bubbleShowSeqNext()
@@ -18804,13 +18847,15 @@ var whaleSysTimer = null
 //   其它档位保持先入先出（预警/预算按发生顺序看更合理），等待交互项永远排在最前。
 function whaleSysQueueInsert(item) {
   var rank = Number(item.rank)
-  if (!(rank >= 1)) rank = 2
+  if (item.kind === 'speech') rank = 0
+  else if (!(rank >= 1)) rank = 2
   item.rank = rank
   var pos = whaleSysQueue.length
   for (var i = 0; i < whaleSysQueue.length; i++) {
     var q = whaleSysQueue[i] || {}
     var qr = Number(q.rank)
-    if (!(qr >= 1)) qr = 2
+    if (q.kind === 'speech') qr = 0
+    else if (!(qr >= 1)) qr = 2
     if (qr > rank || (item.kind === 'cost' && q.kind === 'cost' && qr === rank)) { pos = i; break }
   }
   whaleSysQueue.splice(pos, 0, item)
@@ -18824,6 +18869,9 @@ function whaleSysOpenItem(item) {
   } else if (item.kind === 'wait') {
     // 等待交互：常驻（ttl 0 = sceneOpen 不布自动关闭计时器），内容在渲染时按当前设置取
     sceneOpen('wait', function () { bubbleRenderWaitMods(item.waitKind) }, 0)
+  } else if (item.kind === 'speech') {
+    // 外部语音字幕：只说这一句，ttl 0 = 由字幕服务说“说完了”再收
+    sceneOpen('speech', function () { bubbleRenderModules(item.mods || []) }, 0)
   } else {
     sceneOpen('alert', function () { bubbleRenderModules(item.mods || []) }, (item && item.ttlMs != null) ? item.ttlMs : USAGE_ALERT_TTL)
   }
@@ -18854,6 +18902,29 @@ function whaleSysPush(item) {
     }
     // 正在展示消耗泡泡时,新提醒退化为居中卡片(避免与消耗内容抢层);排队中的则按序等
     if (costBubbleActive && !whaleSysItem) return false
+    // 外部语音字幕：比"消耗/预警"更即时（正在说话就必须看得见），但等待交互永远优先。
+    if (item.kind === 'speech') {
+      whaleSysQueue = whaleSysQueue.filter(function (q) { return q.kind !== 'speech' })
+      if (whaleSysItem && whaleSysItem.kind === 'speech') {
+        whaleSysItem.mods = item.mods
+        whaleSysItem.rev = item.rev
+        whaleSysItem.expires = item.expires
+        if (bubbleScene && bubbleScene.kind === 'speech') bubbleRenderModules(item.mods)
+        else whaleSysOpenItem(whaleSysItem)
+        return true
+      }
+      if ((whaleSysItem && whaleSysItem.kind === 'wait') || (bubbleScene && bubbleScene.kind === 'wait')) {
+        whaleSysQueueInsert(item) // 说完之前先排队；等待解除后 whaleSysDone 会把它放出来，说完则被 speechHide 清掉
+        return true
+      }
+      if (whaleSysItem) {
+        var preSpeech = whaleSysItem
+        whaleSysItem = null
+        whaleSysQueueInsert(preSpeech) // 消耗/预警退回队列，字幕说完再继续
+      }
+      whaleSysOpenItem(item)
+      return true
+    }
     // v772：**每轮消耗改后入先出** —— 新一轮消耗直接置顶，原来那条退回队列（点击时按"新→旧"回看）。
     if (item.kind === 'cost' && whaleSysItem && whaleSysItem.kind === 'cost') {
       var pre2 = whaleSysItem
@@ -18868,6 +18939,13 @@ function whaleSysPush(item) {
     return true
   } catch (err) { return false }
 }
+function takeSystemItem() {
+  while (whaleSysQueue.length) {
+    var item = whaleSysQueue.shift()
+    if (item.kind !== 'speech' || item.expires > Date.now()) return item
+  }
+  return null
+}
 function whaleSysTick() {
   whaleSysTimer = null
   try {
@@ -18877,8 +18955,8 @@ function whaleSysTick() {
     // 存在尚未入队的正展示系统泡?仅在鲸鱼空闲且无我们自己队列项时取下一个
     // v761（#161 C5）：waitShown 也必须算"正被占着"——等待泡泡是常驻的（whaleSysItem 会一直是它），
     // 正常走不到这里；但万一 item 被别的路径清掉而场景还停在等待内容上，也不能抢它的层。
-    if (costBubbleActive || waitShown || (bubbleScene && bubbleScene.kind === 'alert')) return
-    var item = whaleSysQueue.shift()
+    if (costBubbleActive || waitShown || (bubbleScene && (bubbleScene.kind === 'alert' || bubbleScene.kind === 'speech'))) return
+    var item = takeSystemItem()
     if (!item) return
     whaleSysOpenItem(item) // v772：展示逻辑抽成一份（tick / 淡切 / 抢占共用）
   } catch (err) {}
@@ -18894,7 +18972,7 @@ function whaleSysDone() {
 function whaleSysSwapNext() {
   try {
     if (!whaleSysQueue.length || !bubbleOn || !bubbleShown) return false
-    var item = whaleSysQueue.shift()
+    var item = takeSystemItem()
     if (!item) return false
     whaleSysOpenItem(item) // v772：与 tick / 抢占同一份展示逻辑
     return true
@@ -19007,7 +19085,10 @@ function waitCharCloseOn() {
 // 用户主动收起等待气泡：记住这条挂起已被点掉，然后收起
 function dismissWaitBubble() {
   try {
-    if (waitPendingId) waitDismissedId = waitPendingId
+    if (waitPendingId) {
+      waitDismissedId = waitPendingId
+      rememberPresentation({ waitDismissed: waitPendingId })
+    }
     hideWaitBubble()
   } catch (err) {}
 }
@@ -19096,6 +19177,7 @@ function express() {
   root.classList.toggle('dshwv-left', !!state.flip)
 }
 function settle() {
+  if (root.style.display === 'none') return
   var vp = viewport()
   var w = root.offsetWidth || root.getBoundingClientRect().width || 0
   var h = root.offsetHeight || root.getBoundingClientRect().height || 0
@@ -19225,6 +19307,7 @@ function balanceRetryLater() {
   setTimeout(function () { try { refresh(false) } catch (err) {} }, delay)
 }
 function refresh(manual) {
+  if (window.__dshwNativeYield) return
   if (busy) return
   busy = true
   if (animDelayTimer) { clearTimeout(animDelayTimer); animDelayTimer = null }
@@ -19342,6 +19425,7 @@ function dshwvToast(msg, kind, ms) {
     var isOk = kind === 'ok'
     if (!dshwvToastEl || !dshwvToastEl.parentNode) {
       var el = document.createElement('div')
+      el.className = 'dshwv-toast'
       el.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483600;' +
         'max-width:min(560px,calc(100vw - 32px));box-sizing:border-box;line-height:1.6;pointer-events:none;text-align:center'
       dshwBodyAppend(el)
@@ -19448,15 +19532,19 @@ function setBubbleOn(v) {
   bubbleOn = !!v
   bubbleToggle.checked = bubbleOn
   saveConfig()
-  // 必须走 hideCostBubble：残留的 costBubbleActive 会让 render()/showBubble() 永久早退
-  if (!bubbleOn) hideCostBubble()
+  // 关闭总开关时一起释放系统队列和字幕轮询。
+  if (!bubbleOn) clearPresentation()
+  updateSpeechPolling()
 }
 function setTurnCostOn(v) {
   turnCostOn = !!v
   turnCostToggle.checked = turnCostOn
   turnCostCloseInput.disabled = !turnCostOn
   saveConfig()
-  if (!turnCostOn) hideCostBubble()
+  if (!turnCostOn) {
+    whaleSysQueue = whaleSysQueue.filter(function (item) { return item.kind !== 'cost' })
+    if (costBubbleActive) hideCostBubble()
+  }
 }
 // v720:「自定义提示」窗口打开期间,秒数先只改内存(turnCostCloseDefer),取消可还原
 var turnCostCloseDefer = false
@@ -19894,6 +19982,7 @@ function closeMenu() {
   snapCheck()
 }
 function snapCheck() {
+  if (root.style.display === 'none') return
   if (!snapConfig || snapConfig.mode === 'off') return
   var rect = root.getBoundingClientRect()
   var vp = viewport()
@@ -19961,7 +20050,13 @@ function positionMenu() {
     // 其顶部位于 root 底部往上 59.45% 处（= 距顶部 40.55%）。按钮顶边在
     // 素材顶部下方 4px，若菜单底边对齐按钮顶边会压住素材顶部，导致被菜单遮挡。
     var assetTop = r.bottom - r.height * 0.5945
-    menuBox.style.bottom = (vp.h - assetTop) + 6 + 'px'
+    var bottom = vp.h - assetTop + 6
+    if (localWidget) {
+      menuBox.style.maxHeight = 'calc(100vh - 16px)'
+      menuBox.style.overflowY = 'auto'
+      bottom = Math.min(bottom, vp.h - menuBox.offsetHeight - 8)
+    }
+    menuBox.style.bottom = bottom + 'px'
     menuBox.style.top = 'auto'
   } catch (err) {}
 }
@@ -20086,6 +20181,7 @@ function makeNameCell(className, text) {
   return outer
 }
 function applyRole(id, name, url) {
+  rememberPresentation({ role: id })
   currentRole = { id: id, name: name, url: url }
   img.src = url
   setRoleBtnText(name)
@@ -21709,6 +21805,8 @@ function onDocPointerDown(e) {
   var vp = viewport()
   var rect = root.getBoundingClientRect()
   drag = { active: true, startX: e.clientX, startY: e.clientY, origLeft: rect.left, origTop: rect.top, w: rect.width, h: rect.height, moved: false, vp: vp }
+  dshwvNativeLastPointer(e)
+  dshwvNativeDragSignal(true)
   root.classList.add('dshwv-dragging')
   pressDown()
   setWidgetCursor('grabbing')
@@ -21947,6 +22045,7 @@ try { applyMenuBtnHideUI() } catch (err) {}
 
 function endDrag(e, clickAllowed, cancelled) {
   if (!drag || !drag.active) return
+  dshwvNativeDragSignal(false)
   drag.active = false
   document.removeEventListener('pointermove', onDocPointerMove, true)
   document.removeEventListener('pointerup', onDocPointerUp, true)
@@ -22016,6 +22115,7 @@ function endDrag(e, clickAllowed, cancelled) {
 // 窗口尺寸变化时：自由位置的鲸鱼按相对边框锚点重算（保持离边距离，窗口恢复原状即回原位）；
 // 贴边吸附的鲸鱼走 settle()（保持贴边）
 function applyAnchorPos() {
+  if (root.style.display === 'none') return false
   try {
     var a = JSON.parse(localStorage.getItem('dshw-pos') || 'null')
     if (!a || a.v !== 2 || (a.hAnchor !== 'left' && a.hAnchor !== 'right') || typeof a.hDist !== 'number' ||
@@ -22131,8 +22231,10 @@ function sizeCfgApply(d) {
     }
     peakMode = 'default'
     if (d && typeof d.bubbleOn === 'boolean') {
+      if (bubbleOn && !d.bubbleOn) clearPresentation()
       bubbleOn = d.bubbleOn
       bubbleToggle.checked = bubbleOn
+      updateSpeechPolling()
     }
     if (d && typeof d.turnCostOn === 'boolean') {
       turnCostOn = d.turnCostOn
@@ -22178,6 +22280,7 @@ function sizeCfgApply(d) {
     refresh(false)
     // v734（issue #97）：首次 GET 应用完成 —— 从这一刻起才允许 saveConfig() 落盘
     configLoaded = true
+    updateSpeechPolling()
     if (configSavePending) { configSavePending = false; try { saveConfig() } catch (err) {} }
 }
 function loadSizeCfg() {
@@ -22207,12 +22310,11 @@ try {
     try { if (!document.hidden) resyncSizeCfg() } catch (err) {}
   })
 } catch (err) {}
-setInterval(function () { refresh(false); try { loadApiModels(null, true) } catch (err) {} }, REFRESH_MS)
+setInterval(function () { if (presenterActive) { refresh(false); loadApiModels(null, true) } }, REFRESH_MS)
 
 // —— 每轮对话消耗检测：轮询 last-turn.json，出现新 seq 时弹消耗金额泡泡 ——
 var LAST_TURN_URL = '/dsh-whale/last-turn.json'
 var lastCostSeq = 0
-var lastCostAligned = false
 // 用 localStorage 记忆已看过的 seq：刷新页面后不吞新轮次（配合 host 端 seq 持久化）
 try {
   var lastCostStored = Number(localStorage.getItem('dshw-last-seq') || 0)
@@ -22226,19 +22328,22 @@ try {
 var WAIT_URL = '/dsh-whale/wait.json'
 var WAIT_SOUND_KEY = 'dshw-wait-sound'
 var waitSeenId = ''
+try { waitSeenId = localStorage.getItem(WAIT_SOUND_KEY) || '' } catch (err) {}
 function waitEventCfg(kind) {
   try { return ((usageSet || {}).events || {})[kind] || {} } catch (err) { return {} }
 }
 function pollWaitState() {
+  var generation = presenterGeneration
   try {
     fetch(WAIT_URL, { cache: 'no-store' })
       .then(function (r) { return r.json() })
       .then(function (d) {
-        if (!d || !d.ok) return
+        if (!presenterActive || generation !== presenterGeneration || !d || !d.ok) return
         if (typeof d.sessionName === 'string') waitSessionName = d.sessionName
         var p = d.pending || null
         if (!p || !p.kind) {
           // 挂起已解除：收起泡泡，并允许下一次挂起照常响
+          if (waitDismissedId) rememberPresentation({ waitDismissed: '' })
           waitSeenId = ''
           waitPendingId = '' // v777：挂起解除 ⇒ "被点掉"的标记一并作废（下一次挂起照常冒泡）
           waitDismissedId = ''
@@ -22273,47 +22378,344 @@ function pollWaitState() {
         // v762：音效行新增的「是否播这个音效」开关（events.<kind>.soundOn，缺省视为开）。
         // 门控 = 该事件总开关 on + 选了音效 sel（下拉已无「静音」，正常不为空）+ soundOn。
         // 任务结束音的播放判定不在这里，仍读既有的 usageSet.taskEnd.on（见 playTaskEndSound）。
-        if (on && sel && ev.soundOn !== false) playBindingSound({ on: true, sel: sel }, ev)
+        claimNotice({ waitSound: key }, function () {
+          if (waitSeenId === key && on && sel && ev.soundOn !== false) playBindingSound({ on: true, sel: sel }, ev)
+        })
       })
       .catch(function () {})
   } catch (err) {}
 }
 function pollLastTurn() {
-  try {
-    fetch(LAST_TURN_URL, { cache: 'no-store' })
-      .then(function (r) { return r.json() })
-      .then(function (d) {
-        if (!d || !d.ok || typeof d.seq !== 'number') return
-        if (!lastCostAligned) {
-          // 首次拿到数据：以本地记忆的 seq 为基准，只弹比它更新的轮次
-          lastCostAligned = true
-          if (d.seq > lastCostSeq) {
-            lastCostSeq = d.seq
-            try { localStorage.setItem('dshw-last-seq', String(lastCostSeq)) } catch (err) {}
-            playTaskEndSound()
-            if (d.turn !== null && d.amount !== null) {
-              showCostBubble(Number(d.amount))
-            }
-          } else {
-            // 记忆值已过期（host 端重置/文件丢失）：拉齐到当前值，避免永久不弹
-            lastCostSeq = d.seq
-            try { localStorage.setItem('dshw-last-seq', String(lastCostSeq)) } catch (err) {}
-          }
-          return
-        }
-        if (d.seq > lastCostSeq) {
-          lastCostSeq = d.seq
-          try { localStorage.setItem('dshw-last-seq', String(lastCostSeq)) } catch (err) {}
-          playTaskEndSound()
-          if (d.turn !== null && d.amount !== null) {
-            showCostBubble(Number(d.amount))
-          }
-        }
+  var generation = presenterGeneration
+  return fetch(LAST_TURN_URL, { cache: 'no-store' })
+    .then(function (r) { return r.json() })
+    .then(function (d) {
+      if (!presenterActive || generation !== presenterGeneration || !d || !d.ok || !Number.isSafeInteger(d.seq)) return
+      if (d.seq === lastCostSeq) return
+      var fresh = d.seq > lastCostSeq && d.turn !== null && d.amount !== null
+      lastCostSeq = d.seq
+      try { localStorage.setItem('dshw-last-seq', String(d.seq)) } catch (err) {}
+      if (!fresh) { rememberPresentation({ seq: d.seq }); return }
+      claimNotice({ seq: d.seq }, function () {
+        playTaskEndSound()
+        showCostBubble(Number(d.amount))
       })
-      .catch(function () {})
-  } catch (err) {}
+    })
+    .catch(function () {})
 }
-setInterval(function () { pollLastTurn(); pollWaitState() }, 1000)
+// 拖动编号阻止上一次捕获的延迟回调结束下一次拖动。
+var nativeDragId = 0
+var nativePointer = { clientX: 0, clientY: 0 }
+function dshwvNativeLastPointer(e) {
+  nativePointer.clientX = e.clientX
+  nativePointer.clientY = e.clientY
+}
+function dshwvNativeDragSignal(on) {
+  if (!dshwInNativeWindow) return
+  if (on) nativeDragId++
+  window.chrome.webview.postMessage((on ? 'drag:1:' : 'drag:0:') + nativeDragId)
+  root.style.transition = on ? 'none' : ''
+}
+if (dshwInNativeWindow) {
+  document.addEventListener('pointermove', dshwvNativeLastPointer, true)
+  window.addEventListener('blur', function () { endDrag(null, false, true) })
+  window.__dshwForceEndDrag = function (id) {
+    if (id === nativeDragId && drag && drag.active) endDrag(nativePointer, true)
+  }
+}
+
+// 展示权只在原生区域就绪后转移。隐藏时停止事件处理，恢复时重新读取共享设置。
+var windowBusy = false
+var windowRequestId = 0
+var statusInFlight = false
+var lastWindowSync = 0
+
+function clearPresentation() {
+  clearTimeout(whaleSysTimer)
+  whaleSysTimer = null
+  whaleSysQueue = []
+  whaleSysItem = null
+  costBubbleActive = false
+  bubbleLiveMods = null
+  hideBubble()
+}
+
+function modelNoticeKeys(map) {
+  return Object.keys(map).filter(function (key) { return map[key] }).slice(-64)
+}
+function modelNotices(keys) {
+  var map = Object.create(null)
+  keys.forEach(function (key) { map[key] = true })
+  return map
+}
+function presentationMemory() {
+  return {
+    seq: lastCostSeq, role: currentRole.id, waitSound: waitSeenId,
+    waitDismissed: waitDismissedId, speechDismissed: speechDismissedRev,
+    alert: usageAlertBelowFired, budget: usageBudgetFiredKey || '',
+    modelAlerts: modelNoticeKeys(apiAlertFired), modelBudgets: modelNoticeKeys(apiBudgetFired),
+  }
+}
+
+function adoptPresentation(memory) {
+  if (Number.isSafeInteger(memory.seq)) lastCostSeq = memory.seq
+  if (typeof memory.waitSound === 'string') waitSeenId = memory.waitSound
+  if (typeof memory.waitDismissed === 'string') waitDismissedId = memory.waitDismissed
+  if (typeof memory.speechDismissed === 'string') speechDismissedRev = memory.speechDismissed
+  if (Array.isArray(memory.modelAlerts)) apiAlertFired = modelNotices(memory.modelAlerts)
+  if (Array.isArray(memory.modelBudgets)) apiBudgetFired = modelNotices(memory.modelBudgets)
+  if (typeof memory.alert === 'boolean') usageAlertBelowFired = memory.alert
+  if (typeof memory.budget === 'string') usageBudgetFiredKey = memory.budget
+  try {
+    localStorage.setItem('dshw-last-seq', String(lastCostSeq))
+    if (waitSeenId) localStorage.setItem(WAIT_SOUND_KEY, waitSeenId)
+    if (memory.role) localStorage.setItem('dshw-role', memory.role)
+  } catch (err) {}
+  if (memory.role && (currentRole.id !== memory.role || (memory.role === 'default' && initRoleUrl !== IMG_URL))) {
+    if (memory.role === 'default') applyRole('default', '小鲸鱼', IMG_URL)
+    else loadRoles()
+  }
+}
+
+function setPresenter(active, memory) {
+  if (presenterActive === active) return
+  presenterActive = active
+  window.__dshwNativeYield = !active
+  if (!active) {
+    stopSpeechPolling()
+    clearPresentation()
+    dshwvAudioSuspendNow()
+    if (!dshwInNativeWindow) {
+      if (drag && drag.active) endDrag(null, false, true)
+      if (menuOpen) closeMenu()
+      root.style.display = 'none'
+    }
+    return
+  }
+  var restoring = root.style.display === 'none'
+  root.style.display = ''
+  adoptPresentation(memory)
+  if (restoring || dshwInNativeWindow) {
+    applyAnchorPos()
+    settle()
+    loadSizeCfg()
+    loadUsageSettings()
+    loadBubbleCfg()
+    loadAudio()
+  }
+}
+
+function renderWindowStatus(st) {
+  var firstSync = presenterGeneration < 0
+  presenterGeneration = st.generation
+  lastWindowSync = Date.now()
+  var starting = st.phase === 'starting'
+  nativeWindowToggle.parentNode.style.display = st.supported ? '' : 'none'
+  nativeTopmostToggle.parentNode.style.display = st.supported ? '' : 'none'
+  nativeWindowToggle.checked = st.open || starting
+  nativeWindowToggle.disabled = windowBusy || st.phase === 'closing'
+  nativeWindowToggle.title = st.error ? '窗口启动失败 ' + st.error : starting ? '正在启动，再点一次取消' : '在 Windows 桌面显示小鲸鱼'
+  nativeTopmostToggle.checked = st.topmostWanted
+  nativeTopmostToggle.disabled = windowBusy || !st.open
+  speechToggle.parentNode.style.display = ''
+  speechToggle.checked = speechEnabled = st.speech === true
+  speechToggle.disabled = windowBusy
+  if (firstSync && presenterActive && st.active) adoptPresentation(st.memory || {})
+  setPresenter(st.active, st.memory || {})
+  updateSpeechPolling()
+}
+
+async function windowRequest(data) {
+  var controller = new AbortController()
+  var timer = setTimeout(function () { controller.abort() }, 3500)
+  var options = { cache: 'no-store', signal: controller.signal }
+  if (data) {
+    options.method = 'POST'
+    options.headers = { 'Content-Type': 'application/json' }
+    options.body = JSON.stringify(Object.assign({ generation: presenterGeneration }, data))
+  }
+  try {
+    var response = await fetch(NATIVE_WINDOW_URL, options)
+    if (!response.ok) throw new Error('window request failed')
+    var st = await response.json()
+    if (!st || !st.ok || typeof st.active !== 'boolean' || !Number.isSafeInteger(st.generation)) {
+      throw new Error('invalid window status')
+    }
+    return st
+  } finally {
+    clearTimeout(timer)
+  }
+}
+function claimNotice(fields, show) {
+  if (presenterGeneration < 0) { show(); return }
+  windowRequest(Object.assign({ action: 'claim' }, fields)).then(function (st) {
+    if (st.ok && st.generation === presenterGeneration && presenterActive) show()
+  }).catch(function () {})
+}
+function rememberPresentation(fields) {
+  if (!presenterActive || presenterGeneration < 0) return
+  windowRequest(Object.assign({ action: 'remember' }, fields)).catch(function () {})
+}
+async function changeWindowSetting(action, on) {
+  if (windowBusy) return
+  windowBusy = true
+  nativeWindowToggle.disabled = nativeTopmostToggle.disabled = speechToggle.disabled = true
+  var request = ++windowRequestId
+  var st
+  try {
+    var data = { action: action, on: on }
+    if (action === 'open' || action === 'close') Object.assign(data, presentationMemory())
+    if (action === 'speech' && !on) { speechEnabled = false; stopSpeechPolling() }
+    st = await windowRequest(data)
+  } catch (err) {
+    st = null
+  } finally {
+    windowBusy = false
+  }
+  if (request !== windowRequestId) return
+  if (st) {
+    if (action === 'close' && dshwInNativeWindow) { setPresenter(false, {}); return }
+    renderWindowStatus(st)
+  } else {
+    dshwvToast('设置未生效，请检查本机服务和窗口日志')
+    syncWindowStatus()
+  }
+}
+
+async function syncWindowStatus() {
+  if (!localWidget || statusInFlight || windowBusy) return
+  statusInFlight = true
+  var request = ++windowRequestId
+  try {
+    var st = await windowRequest()
+    if (request === windowRequestId) renderWindowStatus(st)
+  } catch (err) {
+    // 宿主不可达时保留网页版功能，停止访问外部字幕服务。
+    if (request === windowRequestId && Date.now() - lastWindowSync > 6000) {
+      speechEnabled = false
+      presenterGeneration = -1
+      if (dshwInNativeWindow) window.chrome.webview.postMessage('failed')
+      stopSpeechPolling()
+      setPresenter(!dshwInNativeWindow, {})
+    }
+  } finally {
+    statusInFlight = false
+  }
+}
+
+// 语音服务使用 Unix 纳秒时间戳。过期计时独立于长轮询和重试。
+var SPEECH_URL = 'http://127.0.0.1:8793/speech.json'
+var SPEECH_TTL = 120000
+var speechRev = ''
+var speechDismissedRev = ''
+var speechExpires = 0
+var speechExpiryTimer = null
+var speechPollTimer = null
+var speechController = null
+var speechRetryMs = 800
+
+function speechHide() {
+  clearTimeout(speechExpiryTimer)
+  speechExpiryTimer = null
+  speechExpires = 0
+  whaleSysQueue = whaleSysQueue.filter(function (item) { return item.kind !== 'speech' })
+  if (!whaleSysItem || whaleSysItem.kind !== 'speech') return
+  if (whaleSysSwapNext()) return
+  bubbleLiveMods = null
+  hideBubble()
+  whaleSysDone()
+}
+
+function speechApply(data) {
+  if (!data || data.ok !== true) return
+  var rev = (typeof data.rev === 'string' || Number.isFinite(data.rev)) ? String(data.rev) : ''
+  if (rev.length > 256) { speechHide(); return }
+  speechRev = rev
+  var text = typeof data.text === 'string' ? data.text.replace(/\s+/g, ' ').trim() : ''
+  var ts = (typeof data.ts === 'string' || typeof data.ts === 'number') ? Number(data.ts) / 1e6 : NaN
+  var now = Date.now()
+  if (data.state !== 'speaking' || !text || !rev || !Number.isFinite(ts) || ts > now + 5000 ||
+      ts + SPEECH_TTL <= now || rev === speechDismissedRev) {
+    speechHide()
+    return
+  }
+  speechExpires = Math.min(now, ts) + SPEECH_TTL
+  clearTimeout(speechExpiryTimer)
+  speechExpiryTimer = setTimeout(speechHide, Math.ceil(speechExpires - now))
+  if (text.length > 120) text = text.slice(0, 120) + '…'
+  if (whaleSysItem && whaleSysItem.kind === 'speech' && whaleSysItem.rev === rev &&
+      whaleSysItem.mods[0].text === text) {
+    whaleSysItem.expires = speechExpires
+    return
+  }
+  whaleSysPush({
+    kind: 'speech', rank: 0, rev: rev, expires: speechExpires,
+    mods: [{ type: 'text', text: text, size: 8, bold: true }],
+  })
+}
+
+function stopSpeechPolling() {
+  clearTimeout(speechPollTimer)
+  speechPollTimer = null
+  if (speechController) speechController.abort()
+  speechController = null
+  speechRev = ''
+  speechRetryMs = 800
+  if (speechExpiryTimer !== null) speechHide()
+}
+function speechAllowed() {
+  return localWidget && presenterActive && speechEnabled && bubbleOn && configLoaded
+}
+function updateSpeechPolling() {
+  if (!speechAllowed()) { stopSpeechPolling(); return }
+  if (!speechController && !speechPollTimer) speechPoll()
+}
+async function speechPoll() {
+  speechPollTimer = null
+  if (!speechAllowed()) return
+  var controller = speechController = new AbortController()
+  var timeout = setTimeout(function () { controller.abort() }, 10000)
+  var started = Date.now()
+  var delay
+  try {
+    var url = SPEECH_URL + (speechRev ? '?since=' + encodeURIComponent(speechRev) : '')
+    var response = await fetch(url, {
+      signal: controller.signal, cache: 'no-store', credentials: 'omit',
+      redirect: 'error', referrerPolicy: 'no-referrer',
+    })
+    if (!response.ok) throw new Error('speech unavailable')
+    var data = await response.json()
+    if (controller !== speechController) return
+    if (!data || data.ok !== true) throw new Error('invalid speech response')
+    speechApply(data)
+    speechRetryMs = 800
+    delay = Date.now() - started < 150 ? 300 : 0
+  } catch (err) {
+    if (controller !== speechController) return
+    delay = speechRetryMs
+    speechRetryMs = Math.min(5000, speechRetryMs * 2)
+  } finally {
+    clearTimeout(timeout)
+  }
+  speechController = null
+  if (speechAllowed()) speechPollTimer = setTimeout(speechPoll, delay)
+}
+
+window.addEventListener('pagehide', stopSpeechPolling)
+window.addEventListener('pageshow', syncWindowStatus)
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) {
+    if (speechExpires && Date.now() >= speechExpires) speechHide()
+    syncWindowStatus()
+  }
+})
+setInterval(async function () {
+  if (statusInFlight || windowBusy) return
+  if (localWidget) await syncWindowStatus()
+  if (presenterActive) { pollLastTurn(); pollWaitState() }
+}, 1000)
+syncWindowStatus()
+if (dshwInNativeWindow) window.__dshwWidgetReady = true
 }
 // 主界面检测通过（或稍后由 MutationObserver 检测到）后执行挂件初始化；非主界面不启动
 try { dshwTryStart(true) } catch (err) {}
