@@ -269,20 +269,90 @@ function browser() {
   return w
 }
 
-test('端口输入支持回车提交、Esc 撤销，状态轮询保留草稿', () => {
+function menuBrowser() {
   const w = browser()
   function element() {
     return {
-      style: {}, appendChild() {}, focus() {}, select() {},
+      style: {}, appendChild(child) { child.parentNode = this }, setAttribute() {}, focus() {}, select() {},
       addEventListener(name, fn) { this[name] = fn },
     }
   }
   Object.assign(w, {
-    windowBusy: false, menuRow: element, menuBox: element(), document: { createElement: element },
+    windowBusy: false, windowRequestId: 0, menuBox: element(), document: { createElement: element },
     dshwvToast(message) { w.toast = message },
-    changeWindowSetting(action, value) { w.saved = { action, value } },
   })
-  vm.runInNewContext(section(widget, 'var speechPort = 8793', '// —— Codex 本机统计开关'), w)
+  vm.runInNewContext([
+    section(widget, 'function menuLabel(', 'var scaleInput ='),
+    section(widget, 'function localToggle(', '// —— Codex 本机统计开关'),
+    section(widget, 'function renderWindowStatus(', 'async function windowRequest('),
+    section(widget, 'async function changeWindowSetting(', 'async function syncWindowStatus('),
+  ].join('\n'), w)
+  return w
+}
+
+test('字幕开关独立保存，关闭立即停止轮询并恢复提醒，重开沿用端口', async () => {
+  const { desktop, web, env, cmd } = fixture()
+  const w = menuBrowser()
+  const calls = []
+  w.fetch = (url, { signal }) => new Promise(resolve => {
+    calls.push({ url, signal })
+    signal.addEventListener('abort', () => resolve({ ok: false }))
+  })
+  w.windowRequest = data => {
+    assert.equal(cmd(web, data.action, data), 200)
+    return desktop.status(web)
+  }
+  w.renderWindowStatus(desktop.status(web))
+  assert.equal(w.speechToggle.checked, false)
+  assert.equal(w.speechState.textContent, '已关闭')
+  await w.changeWindowSetting('speechPort', 9123)
+  assert.equal(calls.length, 0)
+
+  const toggle = async on => {
+    w.speechToggle.checked = on
+    const saved = w.speechToggle.change()
+    assert.equal(w.speechState.textContent, '保存中')
+    await saved
+    assert.equal(env.saved.speech, on)
+    assert.equal(env.saved.speechPort, 9123)
+    assert.equal(w.speechState.textContent, on ? '已开启' : '已关闭')
+  }
+  await toggle(true)
+  assert.equal(calls[0].url, 'http://127.0.0.1:9123/speech.json')
+  w.say('A', 'hello')
+  w.whaleSysPush({ kind: 'alert', rank: 1, mods: [{ text: 'budget' }] })
+  const off = toggle(false)
+  assert.equal(calls[0].signal.aborted, true)
+  assert.equal(w.whaleSysItem.kind, 'alert')
+  await off
+  w.advance(20000)
+  w.renderWindowStatus(desktop.status(web))
+  assert.equal(calls.length, 1)
+  await toggle(true)
+  assert.equal(calls[1].url, calls[0].url)
+  await toggle(false)
+})
+
+test('开启字幕保存失败时回到关闭状态，不访问语音服务', async () => {
+  const { desktop, web } = fixture()
+  const w = menuBrowser()
+  let polls = 0
+  w.fetch = () => { polls++ }
+  w.windowRequest = async () => { throw Error('unavailable') }
+  w.syncWindowStatus = () => w.renderWindowStatus(desktop.status(web))
+  w.renderWindowStatus(desktop.status(web))
+  w.speechToggle.checked = true
+  await w.speechToggle.change()
+  assert.match(w.toast, /设置未生效/)
+  assert.equal(w.speechToggle.checked, false)
+  assert.equal(w.speechToggle.disabled, false)
+  assert.equal(w.speechState.textContent, '已关闭')
+  assert.equal(polls, 0)
+})
+
+test('端口输入支持回车提交、Esc 撤销，状态轮询保留草稿', () => {
+  const w = menuBrowser()
+  w.changeWindowSetting = (action, value) => { w.saved = { action, value } }
   const input = w.speechPortInput
   const key = key => input.keydown({ key, preventDefault() {}, stopPropagation() {} })
   for (const invalid of ['', '-1', '0', '2.5', '1e3', '65536', '127.0.0.1:3000']) {

@@ -2213,7 +2213,9 @@ function isLocalWidgetPage(loc) {
   return /^https?:$/.test(loc.protocol) && /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(loc.hostname)
 }
 function localToggle(label, title, action) {
-  var row = menuRow()
+  var row = document.createElement('label')
+  row.className = 'dshwv-menu-row'
+  row.style.cursor = 'pointer'
   row.style.display = 'none'
   var input = document.createElement('input')
   input.type = 'checkbox'
@@ -2221,7 +2223,7 @@ function localToggle(label, title, action) {
   input.title = title
   input.addEventListener('change', function () {
     var command = action === 'window' ? (input.checked ? 'open' : 'close') : action
-    changeWindowSetting(command, input.checked)
+    return changeWindowSetting(command, input.checked)
   })
   row.appendChild(menuLabel(label))
   row.appendChild(input)
@@ -2230,7 +2232,11 @@ function localToggle(label, title, action) {
 }
 var nativeWindowToggle = localToggle('独立窗口', '在 Windows 桌面显示小鲸鱼', 'window')
 var nativeTopmostToggle = localToggle('独立窗口置顶', '保持在其他窗口上方', 'topmost')
-var speechToggle = localToggle('本机语音字幕', '允许当前页面读取本机语音服务的字幕', 'speech')
+var speechToggle = localToggle('本机语音字幕', '开启后读取本机语音字幕，关闭后停止读取并保留端口', 'speech')
+var speechState = menuLabel('已关闭')
+speechState.setAttribute('aria-hidden', 'true')
+speechState.style.marginLeft = 'auto'
+speechToggle.parentNode.appendChild(speechState)
 var speechPort = 8793
 var speechPortRow = menuRow()
 speechPortRow.style.display = 'none'
@@ -22573,6 +22579,13 @@ function syncSpeechPort(port) {
   if (!editing) speechPortInput.value = String(port)
 }
 
+function setSpeechEnabled(on) {
+  if (speechEnabled && !on) stopSpeechPolling()
+  speechEnabled = speechToggle.checked = on
+  var text = on ? '已开启' : '已关闭'
+  if (speechState.textContent !== text) speechState.textContent = text
+}
+
 function renderWindowStatus(st) {
   var firstSync = presenterGeneration < 0
   presenterGeneration = st.generation
@@ -22589,7 +22602,7 @@ function renderWindowStatus(st) {
   speechPortRow.style.display = ''
   syncSpeechPort(st.speechPort)
   refreshPortControls()
-  speechToggle.checked = speechEnabled = st.speech === true
+  setSpeechEnabled(st.speech === true)
   speechToggle.disabled = windowBusy
   if (firstSync && presenterActive && st.active) adoptPresentation(st.memory || {})
   setPresenter(st.active, st.memory || {})
@@ -22637,7 +22650,10 @@ async function changeWindowSetting(action, value) {
   try {
     var data = action === 'speechPort' ? { action: action, port: value } : { action: action, on: value }
     if (action === 'open' || action === 'close') Object.assign(data, presentationMemory())
-    if (action === 'speech' && !value) { speechEnabled = false; stopSpeechPolling() }
+    if (action === 'speech') {
+      if (!value) setSpeechEnabled(false)
+      speechState.textContent = '保存中'
+    }
     st = await windowRequest(data)
   } catch (err) {
     st = null
@@ -22651,6 +22667,7 @@ async function changeWindowSetting(action, value) {
     renderWindowStatus(st)
     if (action === 'speechPort') dshwvToast('字幕端口已保存', 'ok')
   } else {
+    if (action === 'speech') setSpeechEnabled(false)
     dshwvToast('设置未生效，请检查本机服务和窗口日志')
     syncWindowStatus()
   }
@@ -22666,10 +22683,9 @@ async function syncWindowStatus() {
   } catch (err) {
     // 宿主不可达时保留网页版功能，停止访问外部字幕服务。
     if (request === windowRequestId && Date.now() - lastWindowSync > 6000) {
-      speechEnabled = false
+      setSpeechEnabled(false)
       presenterGeneration = -1
       if (dshwInNativeWindow) window.chrome.webview.postMessage('failed')
-      stopSpeechPolling()
       setPresenter(!dshwInNativeWindow, {})
     }
   } finally {
