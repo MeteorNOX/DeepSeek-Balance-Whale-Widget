@@ -91,6 +91,7 @@ jobs:
       - name: Syntax + dev-path audit
         run: |
           node --check lib/index.js
+          node --check lib/desktop-window.mjs
           node --check assets/whale-widget.js
           if grep -n "TestBox" lib/index.js lib/accounting.mjs assets/whale-widget.js; then
             echo "::error::发布文件里出现了开发机路径（发布副本必须先跑 _strip-dev-paths.mjs --apply 再提交）"
@@ -98,8 +99,11 @@ jobs:
           fi
           echo "语法与路径检查通过"
 
+      - name: Desktop overlay and subtitle regression tests
+        run: node --test tools/desktop-window.test.mjs
+
       # 核心不变量自检（tools/ci-audit.mjs）—— 发布前跑**完整版**（比日常 ci.yml 多一项）：
-      #   ① 检查所有后台接口必须走统一安全入口    每条路由都要过 requestRejection 包装
+      #   ① 检查所有后台接口必须走统一安全入口    每条路由都要经过统一认证入口
       #   ② 检查后端提供了所有前端调用的接口      前端调用的路径都要能在后端注册表命中
       #   ③ 检查打包后是否可以运行                **真的打一个 npm 包**来验：包里 lib/ 与 assets/ 齐全、
       #                                          dsh.bundle.patch 指向的文件确实在包里、

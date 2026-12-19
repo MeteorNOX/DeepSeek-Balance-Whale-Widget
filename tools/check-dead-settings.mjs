@@ -170,12 +170,10 @@ const contractCheck = ({ clientPath, hostPath, keys }) => {
 
 // 判定前必须剥掉注释与字符串字面量：否则"注释里提到键名"会被当成读取方
 //   （实测踩过：给 showCostBubble 写了一句含 `events.turnCost.bubbleOn` 的说明，契约层立刻被骗过）
-const stripCommentsAndStrings = (s) => s
-  .replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .replace(/\/\/[^\n]*/g, ' ')
-  .replace(/'(?:[^'\\\n]|\\.)*'/g, "''")
-  .replace(/"(?:[^"\\\n]|\\.)*"/g, '""')
-  .replace(/`(?:[^`\\]|\\.)*`/g, '``')
+// 一次匹配完整字符串或注释，避免把 MIME 类型和 CSP 端口通配符之间的源码当成块注释。
+const stripCommentsAndStrings = (s) => s.replace(
+  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g, ' ',
+)
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
 if (isMain) {

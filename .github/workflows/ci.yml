@@ -43,14 +43,18 @@ jobs:
       - name: Syntax check
         run: |
           node --check lib/index.js
+          node --check lib/desktop-window.mjs
           node --check assets/whale-widget.js
-          echo "两个文件的语法都通过"
+          echo "语法检查通过"
+
+      - name: Desktop overlay and subtitle regression tests
+        run: node --test tools/desktop-window.test.mjs
 
       # 核心不变量自检（tools/ci-audit.mjs）。这里只跑静态四项，不跑「打包后能不能运行」那一项：
       # 日常 push/PR 关心的是「源码对不对」，没必要每次打一个 npm 包。
       # 四项都是"错了不会报错、只会静默失效"的事：
       #   ① 检查所有后台接口必须走统一安全入口
-      #      每条 /dsh-whale/* 路由都要经过 registerRoute() 的 requestRejection 包装。
+      #      每条 /dsh-whale/* 路由都要经过 registerRoute() 的统一认证入口。
       #      让什么通过：全仓只有 1 处裸 ctx.webServer.register，且它必须在那个包装器函数体内。
       #      为什么：多出一处裸注册 = 绕过安全栅栏（安全修复 S1 的凭据外带、issue #136 的 fail-open 都是这类）。
       #   ② 检查后端提供了所有前端调用的接口
