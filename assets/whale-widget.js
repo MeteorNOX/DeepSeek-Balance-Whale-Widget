@@ -2230,7 +2230,65 @@ function localToggle(label, title, action) {
 }
 var nativeWindowToggle = localToggle('独立窗口', '在 Windows 桌面显示小鲸鱼', 'window')
 var nativeTopmostToggle = localToggle('独立窗口置顶', '保持在其他窗口上方', 'topmost')
-var speechToggle = localToggle('本机语音字幕', '允许当前页面读取并显示本机 8793 端口的语音字幕', 'speech')
+var speechToggle = localToggle('本机语音字幕', '允许当前页面读取本机语音服务的字幕', 'speech')
+var speechPort = 8793
+var speechPortRow = menuRow()
+speechPortRow.style.display = 'none'
+var speechPortLabel = document.createElement('label')
+speechPortLabel.textContent = '字幕端口'
+speechPortLabel.htmlFor = 'dshwv-speech-port'
+var speechPortInput = document.createElement('input')
+speechPortInput.id = speechPortLabel.htmlFor
+speechPortInput.type = 'text'
+speechPortInput.inputMode = 'numeric'
+speechPortInput.autocomplete = 'off'
+speechPortInput.className = 'dshwv-number'
+speechPortInput.style.width = '62px'
+speechPortInput.value = String(speechPort)
+speechPortInput.title = '输入 1 到 65535 的整数，默认 8793'
+var speechPortApply = document.createElement('button')
+speechPortApply.type = 'button'
+speechPortApply.className = 'dshwv-sound'
+speechPortApply.textContent = '应用'
+speechPortApply.disabled = true
+speechPortRow.appendChild(speechPortLabel)
+speechPortRow.appendChild(speechPortInput)
+speechPortRow.appendChild(speechPortApply)
+menuBox.appendChild(speechPortRow)
+
+function parseSpeechPort(value) {
+  var text = value.trim()
+  var port = Number(text)
+  return /^\d{1,5}$/.test(text) && port >= 1 && port <= 65535 ? port : null
+}
+function refreshPortControls() {
+  speechPortInput.disabled = windowBusy
+  speechPortApply.disabled = windowBusy || speechPortInput.value === String(speechPort)
+}
+function applySpeechPort() {
+  var port = parseSpeechPort(speechPortInput.value)
+  if (port === null) {
+    dshwvToast('字幕端口请输入 1 到 65535 的整数')
+    speechPortInput.focus()
+    speechPortInput.select()
+    return
+  }
+  speechPortInput.value = String(port)
+  if (port === speechPort) { refreshPortControls(); return }
+  changeWindowSetting('speechPort', port)
+}
+speechPortApply.addEventListener('click', applySpeechPort)
+speechPortInput.addEventListener('input', refreshPortControls)
+speechPortInput.addEventListener('keydown', function (e) {
+  if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (e.key === 'Enter') applySpeechPort()
+  else {
+    speechPortInput.value = String(speechPort)
+    refreshPortControls()
+  }
+})
 
 // —— Codex 本机统计开关（issue #116）：v748 起**从主菜单挪进「Codex 模型的设置子菜单」** ——
 // 主菜单不再有这一项（它对没配 Codex 模型的用户没有意义）。宿主侧同样按"有没有 Codex 模型"兜底：
@@ -22505,6 +22563,16 @@ function setPresenter(active, memory) {
   }
 }
 
+function syncSpeechPort(port) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || port === speechPort) return
+  // 状态轮询不覆盖用户还没提交的输入。切换服务时丢弃旧请求、字幕和版本号。
+  var editing = speechPortInput.value !== String(speechPort)
+  stopSpeechPolling()
+  speechDismissedRev = ''
+  speechPort = port
+  if (!editing) speechPortInput.value = String(port)
+}
+
 function renderWindowStatus(st) {
   var firstSync = presenterGeneration < 0
   presenterGeneration = st.generation
@@ -22518,6 +22586,9 @@ function renderWindowStatus(st) {
   nativeTopmostToggle.checked = st.topmostWanted
   nativeTopmostToggle.disabled = windowBusy || !st.open
   speechToggle.parentNode.style.display = ''
+  speechPortRow.style.display = ''
+  syncSpeechPort(st.speechPort)
+  refreshPortControls()
   speechToggle.checked = speechEnabled = st.speech === true
   speechToggle.disabled = windowBusy
   if (firstSync && presenterActive && st.active) adoptPresentation(st.memory || {})
@@ -22556,26 +22627,29 @@ function rememberPresentation(fields) {
   if (!presenterActive || presenterGeneration < 0) return
   windowRequest(Object.assign({ action: 'remember' }, fields)).catch(function () {})
 }
-async function changeWindowSetting(action, on) {
+async function changeWindowSetting(action, value) {
   if (windowBusy) return
   windowBusy = true
   nativeWindowToggle.disabled = nativeTopmostToggle.disabled = speechToggle.disabled = true
+  refreshPortControls()
   var request = ++windowRequestId
   var st
   try {
-    var data = { action: action, on: on }
+    var data = action === 'speechPort' ? { action: action, port: value } : { action: action, on: value }
     if (action === 'open' || action === 'close') Object.assign(data, presentationMemory())
-    if (action === 'speech' && !on) { speechEnabled = false; stopSpeechPolling() }
+    if (action === 'speech' && !value) { speechEnabled = false; stopSpeechPolling() }
     st = await windowRequest(data)
   } catch (err) {
     st = null
   } finally {
     windowBusy = false
+    refreshPortControls()
   }
   if (request !== windowRequestId) return
   if (st) {
     if (action === 'close' && dshwInNativeWindow) { setPresenter(false, {}); return }
     renderWindowStatus(st)
+    if (action === 'speechPort') dshwvToast('字幕端口已保存', 'ok')
   } else {
     dshwvToast('设置未生效，请检查本机服务和窗口日志')
     syncWindowStatus()
@@ -22604,7 +22678,6 @@ async function syncWindowStatus() {
 }
 
 // 语音服务使用 Unix 纳秒时间戳。过期计时独立于长轮询和重试。
-var SPEECH_URL = 'http://127.0.0.1:8793/speech.json'
 var SPEECH_TTL = 120000
 var speechRev = ''
 var speechDismissedRev = ''
@@ -22678,7 +22751,8 @@ async function speechPoll() {
   var started = Date.now()
   var delay
   try {
-    var url = SPEECH_URL + (speechRev ? '?since=' + encodeURIComponent(speechRev) : '')
+    var url = 'http://127.0.0.1:' + speechPort + '/speech.json'
+    if (speechRev) url += '?since=' + encodeURIComponent(speechRev)
     var response = await fetch(url, {
       signal: controller.signal, cache: 'no-store', credentials: 'omit',
       redirect: 'error', referrerPolicy: 'no-referrer',

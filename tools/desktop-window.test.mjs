@@ -46,14 +46,14 @@ function clock() {
 }
 
 // 注入内存文件、时钟和管道。不会拉起 PowerShell 或访问真实配置。
-function fixture(enabled = false, origin = 'http://127.0.0.1:3080') {
+function fixture(enabled = false, origin = 'http://127.0.0.1:3080', speechPort) {
   const children = []
   const env = {
     ...clock(), path, URL, Buffer, createInterface, randomBytes, timingSafeEqual,
     process: { platform: 'win32', arch: 'x64', pid: 1, env: {} },
     fs: {
       existsSync: () => true, mkdirSync() {}, renameSync() {},
-      readFileSync: () => JSON.stringify({ enabled }),
+      readFileSync: () => JSON.stringify({ enabled, speechPort }),
       writeFileSync(_, json) { env.saved = JSON.parse(json) },
     },
     spawn(exe, args, opts) {
@@ -210,11 +210,33 @@ test('进程启动失败和渲染失败均可恢复', () => {
   assert.equal(f.desktop.authorized(second.native), false)
 })
 
+test('字幕端口校验、保存和切换不改变开关，也不沿用旧服务的关闭标记', () => {
+  const { desktop, web, env, cmd, launch } = fixture()
+  assert.equal(desktop.status(web).speechPort, 8793)
+  for (const port of [0, 65536, 1.1, '9000', null, 'localhost:9000']) {
+    assert.equal(cmd(web, 'speechPort', { port }), 400)
+    assert.equal(fixture(false, undefined, port).desktop.status(web).speechPort, 8793)
+  }
+  assert.equal(env.saved, undefined)
+  assert.equal(cmd(web, 'speechPort', { port: 1 }), 200)
+  assert.equal(env.saved.speech, false)
+  const { child, native } = launch()
+  child.ready()
+  assert.equal(desktop.status(native).speechPort, 1)
+  assert.equal(cmd(native, 'speech', { on: true }), 200)
+  assert.equal(cmd(native, 'remember', { speechDismissed: 'A' }), 200)
+  assert.equal(cmd(native, 'speechPort', { port: 65535 }), 200)
+  assert.equal(env.saved.speech, true)
+  assert.equal(env.saved.speechPort, 65535)
+  assert.equal(desktop.status(web).memory.speechDismissed, '')
+  assert.equal(fixture(false, undefined, env.saved.speechPort).desktop.status(web).speechPort, 65535)
+})
+
 function browser() {
   const w = {
     ...clock(), AbortController, window: {}, root: { style: {} },
     presenterActive: true, presenterGeneration: 0, dshwInNativeWindow: false,
-    localWidget: true, configLoaded: true, speechEnabled: false,
+    localWidget: true, configLoaded: true, speechEnabled: false, speechPort: 8793,
     bubbleOn: true, bubbleBox: {}, textBox: {}, bubbleShown: false, bubbleScene: null,
     waitShown: false, costBubbleActive: false, turnCostCloseMs: 0,
     bubbleRoundOn: false, bubbleSeqIdx: 0, bubbleRandomActive: false,
@@ -240,12 +262,74 @@ function browser() {
     section(widget, 'function hideWaitBubble()', '// v777（用户反馈「授权提示'),
     section(widget, 'function clearPresentation()', 'function modelNoticeKeys('),
     section(widget, 'function setPresenter(', 'function renderWindowStatus('),
-    section(widget, 'var SPEECH_URL =', "window.addEventListener('pagehide', stopSpeechPolling)"),
+    section(widget, 'var SPEECH_TTL =', "window.addEventListener('pagehide', stopSpeechPolling)"),
   ].join('\n')
   vm.runInNewContext(source, w)
   w.say = (rev, text) => w.speechApply({ ok: true, rev, text, ts: w.Date.now() * 1e6, state: 'speaking' })
   return w
 }
+
+test('端口输入支持回车提交、Esc 撤销，状态轮询保留草稿', () => {
+  const w = browser()
+  function element() {
+    return {
+      style: {}, appendChild() {}, focus() {}, select() {},
+      addEventListener(name, fn) { this[name] = fn },
+    }
+  }
+  Object.assign(w, {
+    windowBusy: false, menuRow: element, menuBox: element(), document: { createElement: element },
+    dshwvToast(message) { w.toast = message },
+    changeWindowSetting(action, value) { w.saved = { action, value } },
+  })
+  vm.runInNewContext(section(widget, 'var speechPort = 8793', '// —— Codex 本机统计开关'), w)
+  const input = w.speechPortInput
+  const key = key => input.keydown({ key, preventDefault() {}, stopPropagation() {} })
+  for (const invalid of ['', '-1', '0', '2.5', '1e3', '65536', '127.0.0.1:3000']) {
+    input.value = invalid
+    w.speechPortApply.click()
+    assert.equal(w.saved, undefined)
+    assert.match(w.toast, /65535/)
+  }
+  input.value = '9100'
+  input.input()
+  assert.equal(w.speechPortApply.disabled, false)
+  w.syncSpeechPort(9000)
+  assert.equal(input.value, '9100')
+  key('Escape')
+  assert.equal(input.value, '9000')
+  assert.equal(w.speechPortApply.disabled, true)
+  input.value = '9100'
+  key('Enter')
+  assert.deepEqual(w.saved, { action: 'speechPort', value: 9100 })
+})
+
+test('切换端口立即取消旧轮询并从新服务获取当前字幕', async () => {
+  const w = browser()
+  w.speechPortInput = { value: '8793' }
+  w.speechEnabled = true
+  const calls = []
+  w.fetch = (url, options) => new Promise(resolve => calls.push({ url, options, resolve }))
+  w.say('old', 'previous')
+  w.speechDismissedRev = 'A'
+  const previous = w.speechPoll()
+  w.syncSpeechPort(9123)
+  w.updateSpeechPolling()
+  assert.equal(calls[0].url, 'http://127.0.0.1:8793/speech.json?since=old')
+  assert.equal(calls[0].options.signal.aborted, true)
+  assert.equal(w.bubbleShown, false)
+  assert.equal(w.speechPortInput.value, '9123')
+  assert.equal(calls[1].url, 'http://127.0.0.1:9123/speech.json')
+  assert.equal(calls[1].options.credentials, 'omit')
+  calls[0].resolve({ ok: true, json: async () => ({ ok: true, state: 'speaking', text: 'late', rev: 3, ts: w.Date.now() * 1e6 }) })
+  await previous
+  assert.equal(w.bubbleShown, false)
+  w.say('A', 'new')
+  assert.equal(w.text, 'new')
+  w.stopSpeechPolling()
+  calls[1].resolve({ ok: false })
+  assert.match(index, /http:\/\/127\.0\.0\.1:\*\/speech\.json/)
+})
 
 test('授权期间仅保留最新字幕，点击按该条版本收起，先前的费用恢复', () => {
   const w = browser()
