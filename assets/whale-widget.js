@@ -4715,6 +4715,7 @@ function usageAlertBudgetEditor(key, onSave) {
 }
 // ===== 自定义 API 模型（v657）：状态 / 拉取 / 每模型提醒 / 模型设置窗口 =====
 var apiModels = [] // 最近一次拉到的模型列表（含实时余额 / 今日已用）
+var apiDisplayModelId = '' // issue #387：被顶到主显示位的渠道模型 id（'' = DeepSeek 官方余额）
 var apiTemplates = [] // 可选厂商模板
 var apiModelsLoaded = false
 var apiAlertFired = {} // modelId+阈值 → 已弹过（低于阈值后恢复会复位）
@@ -4800,6 +4801,7 @@ function apiModelsFetch(tries) {
       if (d && d.ok && Array.isArray(d.models)) {
         apiModels = d.models
         apiTemplates = Array.isArray(d.templates) ? d.templates : []
+        apiDisplayModelId = String(d.displayModelId || '')
         apiModelsLoaded = true
         apiModelsError = ''
         apiModelsLoading = false
@@ -4840,6 +4842,7 @@ function postApiModels(body, cb) {
     .then(function (r) { return r.json() })
     .then(function (d) {
       if (d && Array.isArray(d.models)) apiModels = d.models
+      if (d && typeof d.displayModelId === 'string') apiDisplayModelId = d.displayModelId
       if (cb) cb(d)
     })
     .catch(function () { if (cb) cb(null) })
@@ -5217,6 +5220,25 @@ function openApiModelPanel(modelId) {
         })
       })
       btns.appendChild(testBtn)
+      // issue #387：把某个渠道顶到主显示位（挂件常驻那个余额数字）
+      var dispBtn = apiBtn(apiDisplayModelId === m.id ? '取消主显示' : '设为主显示', 'dshwv-bubbtn dshwv-bubbtn-no', function () {
+        dispBtn.disabled = true
+        var nextId = apiDisplayModelId === m.id ? '' : m.id
+        postApiModels({ action: 'set-display', id: nextId }, function (r) {
+          dispBtn.disabled = false
+          if (!r || !r.ok) {
+            status.textContent = '切换失败: ' + ((r && r.error) || '未知错误')
+            return
+          }
+          status.textContent = r.displayModelId
+            ? ('已设为主显示：' + ((apiModelById(r.displayModelId) || {}).name || r.displayModelId))
+            : '已恢复 DeepSeek 官方余额'
+          dispBtn.textContent = r.displayModelId === m.id ? '取消主显示' : '设为主显示'
+          try { if (typeof refresh === 'function') refresh(true) } catch (err) {}
+          try { refreshModelList() } catch (err) {}
+        })
+      })
+      btns.appendChild(dispBtn)
     }
     btns.appendChild(apiBtn('保存', 'dshwv-bubbtn dshwv-bubbtn-ok', function () {
       status.textContent = '保存中…'
@@ -5725,7 +5747,7 @@ function openApiModelMenu(modelId) {
     card.style.textAlign = 'left'
     var title = document.createElement('div')
     title.className = 'dshwv-bubtitle'
-    title.textContent = m.name + (m.builtin ? '（内置）' : '')
+    title.textContent = m.name + (m.builtin ? '（内置）' : '') + (apiDisplayModelId === m.id ? ' ★主显示' : '')
     card.appendChild(title)
     var st = document.createElement('div')
     st.className = 'dshwv-bubhint'
@@ -19683,7 +19705,9 @@ function refresh(manual) {
   setVersionLabel(data.versionLabel || data.version)
         state.peakNextChangeAt = isFinite(Number(data.peakNextChangeAt)) ? Number(data.peakNextChangeAt) : null
         state.peakHolidays = Array.isArray(data.peakHolidays) ? data.peakHolidays : null
-        checkUsageAlerts(nb, state.todayUsage)
+        // issue #387：显示位是渠道余额时，别拿渠道金额去比 DeepSeek 官方余额预警的阈值
+        //（渠道有自己的按模型预警，见 runApiModelAlerts）
+        if (data.usageMode !== 'channel') checkUsageAlerts(nb, state.todayUsage)
         if (changed && !currencyChanged) {
           if (!manual) {
             showBubble()
