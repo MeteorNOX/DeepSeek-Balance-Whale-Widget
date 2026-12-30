@@ -29,6 +29,89 @@
   },
   "homepage": "https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget#readme",
   "dsh": {
+      "dataDirsVersion": 2,
+      "dataDirs": [
+        {
+          "id": "whale-roles",
+          "root": "dshHome",
+          "path": "whale-roles",
+          "role": "assets",
+          "label": {
+            "zh": "鲸鱼娘角色图库",
+            "en": "Whale widget character roles"
+          }
+        },
+        {
+          "id": "whale-audio",
+          "root": "dshHome",
+          "path": "whale-audio",
+          "role": "assets",
+          "label": {
+            "zh": "鲸鱼娘自定义音效",
+            "en": "Whale widget custom audio"
+          }
+        },
+        {
+          "id": "whale-size",
+          "root": "dshHome",
+          "path": ".dshw-size.json",
+          "role": "config",
+          "label": {
+            "zh": "鲸鱼娘外观与位置",
+            "en": "Whale widget size & layout"
+          }
+        },
+        {
+          "id": "whale-usage",
+          "root": "dshHome",
+          "path": ".dshw-usage.json",
+          "role": "config",
+          "label": {
+            "zh": "鲸鱼娘消费账本",
+            "en": "Whale widget usage ledger"
+          }
+        },
+        {
+          "id": "whale-usage-archive",
+          "root": "dshHome",
+          "path": ".dshw-usage-archive.json",
+          "role": "config",
+          "label": {
+            "zh": "鲸鱼娘历史账本归档",
+            "en": "Whale widget usage archive"
+          }
+        },
+        {
+          "id": "whale-bubble",
+          "root": "dshHome",
+          "path": ".dshw-bubble.json",
+          "role": "config",
+          "label": {
+            "zh": "鲸鱼娘气泡配置",
+            "en": "Whale widget bubble config"
+          }
+        },
+        {
+          "id": "whale-api",
+          "root": "dshHome",
+          "path": ".dshw-api.json",
+          "role": "config",
+          "label": {
+            "zh": "鲸鱼娘模型与凭据引用",
+            "en": "Whale widget API & credential refs"
+          }
+        },
+        {
+          "id": "whale-turn",
+          "root": "dshHome",
+          "path": ".dshw-turn.json",
+          "role": "config",
+          "label": {
+            "zh": "鲸鱼娘对话统计",
+            "en": "Whale widget turn stats"
+          }
+        }
+      ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
