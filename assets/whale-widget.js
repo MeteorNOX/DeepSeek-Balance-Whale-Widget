@@ -19441,6 +19441,16 @@ function viewport() {
     h: window.innerHeight || document.documentElement.clientHeight || 800
   }
 }
+// 根节点宽度来自 clamp()/缩放，可能是小数（例如 275.859375px）。
+// offsetWidth/offsetHeight 会四舍五入到整数，用它算贴边位置会让图像右/下边离视口
+// 还差不到 1px，露出一条细缝。布局几何统一读取 getBoundingClientRect() 的小数尺寸。
+function widgetBoxSize() {
+  var rect = root.getBoundingClientRect()
+  return {
+    w: (rect && isFinite(rect.width) && rect.width > 0) ? rect.width : (root.offsetWidth || 0),
+    h: (rect && isFinite(rect.height) && rect.height > 0) ? rect.height : (root.offsetHeight || 0)
+  }
+}
 function rightGap() {
   // 开关关闭：贴边（不避让滚动条）
   if (!scrollGapOn) return 0
@@ -19520,8 +19530,9 @@ function express() {
 }
 function settle() {
   var vp = viewport()
-  var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-  var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+  var size = widgetBoxSize()
+  var w = size.w
+  var h = size.h
   if (drag && drag.active) {
     // mid-drag resize: keep the pointer-follow position, just clamp into view
     state.left = clamp(state.left, 0, Math.max(0, vp.w - w - rightGap()))
@@ -19618,8 +19629,9 @@ function refreshFlip() {
     } else if (state.h === 'right') {
       state.flip = false
     } else {
-      var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-      var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+      var size = widgetBoxSize()
+      var w = size.w
+      var h = size.h
       var ac = artCenterAt(state.left, state.top, w, h, !!state.flip)
       var vp = viewport()
       // 自由摆放：翻转只看图像中心的 x 与翻转线
@@ -19842,8 +19854,9 @@ function saveConfig() {
 function saveAnchorPos() {
   try {
     var vp = viewport()
-    var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-    var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+    var size = widgetBoxSize()
+    var w = size.w
+    var h = size.h
     var leftDist = isFinite(state.left) ? state.left : 0
     var rightDist = vp.w - leftDist - w
     var topDist = isFinite(state.top) ? state.top : 0
@@ -22444,8 +22457,9 @@ function applyAnchorPos() {
     if (!a || a.v !== 2 || (a.hAnchor !== 'left' && a.hAnchor !== 'right') || typeof a.hDist !== 'number' ||
         (a.vAnchor !== 'top' && a.vAnchor !== 'bottom') || typeof a.vDist !== 'number') return false
     var vp = viewport()
-    var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-    var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+    var size = widgetBoxSize()
+    var w = size.w
+    var h = size.h
     var maxOffH = Math.max(0, vp.w - w)
     var maxOffV = Math.max(0, vp.h - h)
     // issue #102 自愈：非法距离（负数 = 存进去时挂件已在屏幕外；超出视口 = 窗口变小/脏数据）

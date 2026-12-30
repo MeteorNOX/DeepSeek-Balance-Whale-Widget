@@ -44,7 +44,7 @@ dsh-whale-widget/
 │   └── accounting.mjs              289 行   记账内核：定点金额运算 + 余额观测/校正账本
 │
 ├── assets/
-│   ├── whale-widget.js          22,743 行   前端挂件本体（**宿主按 mtime 热读这个单文件**）
+│   ├── whale-widget.js          22,759 行   前端挂件本体（**宿主按 mtime 热读这个单文件**）
 │   ├── DSH2.png / DSniang1.png / DSniang02.png   角色图与 README 展示图
 │   ├── rua.gif / bubble-petpet.gif / bubble-money1.gif
 │   ├── Ya1.mp3 / Ya2.mp3 / D1.mp3 / D2.mp3  预置音效
@@ -91,6 +91,6 @@ dsh-whale-widget/
 
 ### 关于那两个超大文件
 
-`assets/whale-widget.js`（22,743 行）和 `lib/index.js`（4,955 行）确实已经很大，我们知道而且正在计划拆分，在拆分落地之前，请按拆分友好的方式写：新逻辑尽量自成一块、少依赖全局状态、不要加深既有耦合。
+`assets/whale-widget.js`（22,759 行）和 `lib/index.js`（4,955 行）确实已经很大，我们知道而且正在计划拆分，在拆分落地之前，请按拆分友好的方式写：新逻辑尽量自成一块、少依赖全局状态、不要加深既有耦合。
 
 已经拆出去的第一块是 `lib/token-stats.mjs`（「今日 Token」的四渠道取数）：它是纯函数式的一坨读取逻辑，依赖全部由 `lib/index.js` 注入，所以拆的时候一行调用方都没改。往后按同样的办法拆：**先确认这段逻辑不依赖 `ctx`/路由**，再把依赖写成参数传进去，别在拆文件的同时顺手改行为——那样 review 时分不清是"搬家"还是"改逻辑"。
