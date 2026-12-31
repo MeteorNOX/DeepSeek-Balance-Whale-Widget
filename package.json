@@ -1,6 +1,6 @@
 {
   "name": "dsh-whale-widget",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "一只住在 DSH 界面右下角的小鲸鱼娘，帮你盯着DeepSeek账户余额，对话结束、提问、授权都可以提醒你，QQ弹弹，支持超多自定义以及拓展功能",
   "keywords": [
     "dsh",

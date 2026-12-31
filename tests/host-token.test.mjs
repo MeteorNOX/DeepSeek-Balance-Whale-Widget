@@ -520,6 +520,31 @@ test('DSH deepseek-official 官方 Flash 按内置价格结算，能领取本轮
   assert.equal((await last()).seq,seq+2)
 })
 
+test('#400 DSH deepseek-account 账号登录按官方 Flash 结算，保留原始 provider 并领取本轮通知',async()=>{
+  const last=()=>getJson(web.base,'/dsh-whale/last-turn.json')
+  const {seq}=await last()
+  const message={source:{provider:'deepseek-account',model:'deepseek-flash'}}
+  emitSessionEvent('account-source','assistant/message',{turn:1,message,usage:{
+    uncachedInputTokens:292,cacheReadTokens:31232,outputTokens:10
+  }})
+  emitSessionEvent('account-source','turn/end',{turn:1})
+  const result=await last()
+  assert.equal(result.seq,seq+1)
+  assert.equal(result.provider,'deepseek-account')
+  assert.equal(result.tokens,31534)
+  const estimate=(292+31232*.02+10*4)/1e6
+  assert.ok([estimate,estimate*2].some(n=>Math.abs(n-result.amount)<1e-8))
+  const row=JSON.parse(fs.readFileSync(ledgerFile)).events.at(-1)
+  assert.equal(row.provider,'deepseek-account')
+  assert.equal(row.cost,result.amount)
+  assert.ok(row.cost>0)
+  const token=await getJson(web.base,'/dsh-whale/token-usage.json')
+  assert.equal(token.last.amount,result.amount)
+  assert.equal(token.last.total,31534)
+  assert.equal((await postWidget('last-turn',{claimSeq:result.seq})).claimed,true)
+  assert.equal((await postWidget('last-turn',{claimSeq:result.seq})).claimed,false)
+})
+
 test('#204 轮询间隔内的完成记录按序返回，旧轮次也可单独领取一次',async()=>{
   const last=q=>getJson(web.base,'/dsh-whale/last-turn.json'+q)
   const {seq}=await last('')

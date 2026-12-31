@@ -1,3 +1,17 @@
+## 0.5.1
+
+**修复：DSH 0.4.1 使用 DeepSeek 账号登录时，每轮消耗提示不触发。**
+
+DSH 0.4.1 的账号登录会在消息里上报 `deepseek-account`，0.5.0 没有把它识别为 DeepSeek 官方渠道，导致每轮对话仍会记录 Token，但费用被记成 0，也不会弹出「每轮消耗提示」或发送对应的系统通知。
+
+0.5.1 已修复：账号登录产生的用量会按 DeepSeek 官方价格正常结算，原始渠道标识仍保留在账本与用量明细中。升级后新产生的对话即可正常提示；0.5.0 期间已记为 0 的历史事件不会被改写。已经是 0.5.0 的用户直接更新即可，无需重新配置。
+
+感谢 [@ASKLHLH](https://github.com/ASKLHLH) 在 [#400](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/400) 提供的完整复现、定位和验证。
+
+---
+
+## 0.5.0
+
 ![小鲸鱼余额挂件](https://raw.githubusercontent.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/v0.5.0/docs/readme/hero-light.png)
 
 **小鲸鱼娘换上冬装，还能从 DSH 里搬到桌面啦！**

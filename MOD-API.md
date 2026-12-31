@@ -2,7 +2,7 @@
 
 本文档是小鲸鱼余额挂件（dsh-whale-widget）MOD 体系的开发契约：MOD 文件夹与 `mod.json` 格式、宿主扫描与 `GET /dsh-whale/mods.json`、`runtime.define` / `setup(ctx)` 接口、`ctx` 能力表、事件表、`size.json` 持久化 schema、能力与平台可用性、生命周期与异常隔离、设置页集成约定（`mountSettings` / `updateSetting`）、刷新（`refresh()`）、新增 MOD 的步骤、示例代码与演示 MOD，以及桌面/律动/打字三类未来 MOD 的预留接口与本期不实现声明。
 
-> 版本：运行时 `0.5.0`（`window.__DSHWhaleMods.version`）；适用于重构版资源包。行为以 `assets/whale-mods.js` 与 `lib/index.js`（`/dsh-whale/mods.json`）当前实现为准。2026-12-15 增补：清单可选 `image` 头像与 `clearSettings(id)`。2026-12-16 增补（用户 m02761）：MOD 文件夹化（`assets/mods/<id>/mod.json` + 入口脚本）、宿主扫描并新增 `GET /dsh-whale/mods.json` 路由、`refresh()` 刷新清单、自动表单支持 `range`/`text`（`number` 带 `min`+`max` 自动渲染为滑块）、5 个演示 MOD、加载圈淡出与无配置项提示（运行时契约 `0.5.0`，见 §16）。
+> 版本：运行时 `0.5.1`（`window.__DSHWhaleMods.version`）；适用于重构版资源包。行为以 `assets/whale-mods.js` 与 `lib/index.js`（`/dsh-whale/mods.json`）当前实现为准。2026-12-15 增补：清单可选 `image` 头像与 `clearSettings(id)`。2026-12-16 增补（用户 m02761）：MOD 文件夹化（`assets/mods/<id>/mod.json` + 入口脚本）、宿主扫描并新增 `GET /dsh-whale/mods.json` 路由、`refresh()` 刷新清单、自动表单支持 `range`/`text`（`number` 带 `min`+`max` 自动渲染为滑块）、5 个演示 MOD、加载圈淡出与无配置项提示（运行时契约 `0.5.1`，见 §16）。
 
 ## 1. 概览
 
@@ -134,7 +134,7 @@ var runtime = window.__DSHWhaleModsFactory({
 
 | 成员 | 签名 | 说明 |
 | --- | --- | --- |
-| `version` | `string` | 运行时版本（`'0.5.0'`）。 |
+| `version` | `string` | 运行时版本（`'0.5.1'`）。 |
 | `init()` | `() => Promise<Entry[]>` | 幂等初始化：拉取清单（`GET mods.json`，或 `window.__DSHWhaleModsManifest` 覆盖）→ 读取 `size.json` 的 `mods` → 构建条目 → 启动已启用且可用的 MOD → 派发 `init` 通知 → 返回 `list()`。并发调用复用同一 Promise。清单加载失败不抛错（空列表 + warn `MOD 清单加载失败，list 将为空：...`；`manifestLoaded` 保持 `false`，再次 `init()` 会重试清单）。`dispose()` 后再次 `init()` 会重建（新运行时对象内部状态重置）。 |
 | `refresh()` | `() => Promise<Entry[]>` | 重新拉取清单并重建条目（**新增**，见 §8）。流程：等持久化队列空闲 → 拉取 `mods.json`（失败：warn `刷新 MOD 清单失败：...` 并 reject，旧条目/旧状态保留）→ 重读 `size.json` → 停止全部条目（`status:'disabled'`）→ 丢弃新清单中已不存在的 `defs` 注册 → 归一化新清单 → 重建条目 → 启动「启用且可用」的条目 → 派发 `refresh` 通知 → 返回 `list()`。并发/防重入（复用同一 Promise）；已 `dispose()` 时直接返回 `list()`。**已加载脚本不重新下载/执行**（脚本内容改动需硬刷新页面）；新增 MOD 的脚本在启用/挂载时按需加载。`refresh` 通知在成功与失败时都会派发（`finally` 中，若本次刷新未被后续操作作废；失败时 `snapshot` 为旧列表）。 |
 | `list()` | `() => Entry[]` | 当前条目快照（按 `order` 排序；未 `init` 或已 `dispose` 返回 `[]`）。 |
@@ -548,4 +548,4 @@ MOD 禁止自行 `new AudioContext()` 而不经 `ctx.audio`（否则运行时无
   - **演示 MOD**：新增 `demo-basic-form`（基础表单六种控件）、`demo-custom-panel`（自定义设置面板 + 相对路径图标）、`demo-long-copy`（长标题/长简介 + 带 min+max 的 number 滑块）、`demo-icon`（自定义图标 + range）、`demo-empty`（无可配置项）；`sample-pulse` 的 `index.js` 迁至文件夹内。
   - **外壳**：标题栏新增「刷新 MOD 列表」按钮（`.dshwv-modrefresh`；旋转动画 `.dshwv-modrefresh-spin` + `disabled` 防重入；成功 toast「MOD 列表已刷新」并重绘列表/关闭编辑视图，失败 toast「⚠ 刷新 MOD 列表失败」；编辑视图隐藏刷新与打开文件夹按钮）；设置页加载指示改为转圈图标并平滑淡出（`.dshwv-modloading` / `.dshwv-modloading-out`，约 360ms 移除），900ms 无内容时显示「该 MOD 没有可配置项，启用后即可直接使用。」。
   - **`image` 语义**：相对路径从「相对 `assets/mods/`」改为「相对本 MOD 文件夹」；宿主改写为 `<id>/<image>`，外壳拼 `asset/mods/`；运行时校验规则（≤512、协议/相对路径/扩展名）不变。
-- 运行时版本为 `0.5.0`（仅增补，既有 API/Entry 形状不变）；`window.__DSHWhaleModsManifest` 保留为测试/离线覆盖。
+- 运行时版本为 `0.5.1`（仅修复 DSH 0.4.1 `deepseek-account` 渠道计费，#400；既有 API/Entry 形状不变）；`window.__DSHWhaleModsManifest` 保留为测试/离线覆盖。
