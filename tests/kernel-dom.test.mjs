@@ -581,7 +581,7 @@ function createEnv(opts = {}) {
       const src=opts.editorHooks ? KERNEL_SRC.replace('dshwWidgetApi = {',`
         window.editorHooks={loadSizeCfg,saveConfig,usageFillText,checkModelReminders,estimateMoney,
           hint:()=>{render();return lastHintText},modelWalletText,bubbleAmountText,role:()=>currentRole.id,
-          mods:()=>whaleSysItem?.mods||[],dismissWaitBubble,checkBudget,syncBusinessClock,bubbleCountdownText,bubbleIsPeakNow,usageTodayKeyStr,
+          mods:()=>whaleSysItem?.mods||[],dismissWaitBubble,checkBudget,syncBusinessClock,bubbleCountdownRegister,bubbleCountdownTick,bubbleCountdownText,bubbleIsPeakNow,usageTodayKeyStr,
           watchTurnAudio:fn=>{playTaskEndSound=fn;playLocalTurn=fn},
           planInfo:m=>{apiModels=[m];return [planWindowOptions(m.id),apiPlanUsedText(m.id,'all'),apiPlanLeftText(m.id,'monthly')]},
           loaded:()=>configLoaded&&!configBlocked,notice:()=>dshwvToastEl?.innerHTML||'',
@@ -3575,6 +3575,49 @@ test('#312 主副钱包、零余额、旧字段与切换主币种',async()=>{
   await p.tick(60000)
   assert.ok(!h.hint().includes(' · '),h.hint())
   p.kernel.unmount()
+})
+test('#394 倒计时只在文字或配色改变时写 DOM，跨峰谷仍更新', async () => {
+  const p = await reminderWindow({}, null, Date.parse('2026-12-28T08:59:58+08:00'), true)
+  const h = p.env.sandbox.editorHooks
+  const writes = []
+  const classes = ['dshwv-trow', 'dshwv-rgb', 'dshwv-rgb-candy']
+  const classList = Object.assign(classes, {
+    contains: c => classes.includes(c),
+    add(c) { writes.push(c); if (!classes.includes(c)) classes.push(c) },
+    remove(c) { writes.push(c); if (classes.includes(c)) classes.splice(classes.indexOf(c), 1) },
+  })
+  let text = '00:00:02', color = ''
+  const el = {
+    isConnected: true, classList,
+    get textContent() { return text },
+    set textContent(v) { writes.push('text'); text = v },
+    style: {
+      get color() { return color },
+      set color(v) { writes.push('color'); color = v === '#ff0000' ? 'rgb(255, 0, 0)' : v },
+    },
+  }
+  try {
+    const mod = { type: 'nextpeak', offRgb: 'candy', peakColor: '#ff0000' }
+    h.bubbleCountdownRegister(el, mod)
+    h.bubbleCountdownTick()
+    assert.deepEqual(writes, [])
+    p.advance(1000)
+    h.bubbleCountdownTick()
+    assert.equal(text, '00:00:01')
+    assert.deepEqual(writes, ['text'])
+    p.advance(1000)
+    h.bubbleCountdownTick()
+    assert.equal(text, '03:00:00')
+    assert.equal(color, 'rgb(255, 0, 0)')
+    assert.deepEqual([...classes], ['dshwv-trow'])
+    writes.length = 0
+    h.bubbleCountdownTick()
+    assert.deepEqual(writes, [])
+    mod.peakRgb = 'aurora'
+    h.bubbleCountdownTick()
+    assert.equal(color, '')
+    assert.deepEqual([...classes], ['dshwv-trow', 'dshwv-rgb', 'dshwv-rgb-aurora'])
+  } finally { p.kernel.unmount() }
 })
 test('#390 校准纠正快 6 分 05 秒的时钟，倒计时保留最后一秒，跨日使用北京时间',async()=>{
   const settings={periodTip:{on:true,advance:{on:true,minutes:[10,5,3,1]}}}
