@@ -1,0 +1,57 @@
+{
+  "id": "desktop-mode",
+  "name": "桌面模式",
+  "version": "0.1.0",
+  "author": "MeteorNOX",
+  "order": 80,
+  "description": "拖到左下角或右下角停留半秒，让小鲸鱼来到桌面。支持独立运行或搭配手手打字。",
+  "defaultEnabled": true,
+  "platforms": [
+    "web",
+    "desktop"
+  ],
+  "capabilities": [
+    "window",
+    "dom",
+    "host-routes"
+  ],
+  "hasCustomUi": true,
+  "settingsSchema": {
+    "systemHands": {
+      "type": "boolean",
+      "default": false,
+      "label": "响应系统键盘（Windows）"
+    },
+    "qMode": {
+      "type": "select",
+      "label": "桌面模式Q弹效果",
+      "options": [
+        "classic",
+        "custom"
+      ],
+      "default": "classic"
+    },
+    "swayPct": {
+      "type": "number",
+      "label": "横向晃动幅度",
+      "min": 0,
+      "max": 200,
+      "step": 10,
+      "default": 100
+    },
+    "qLevel": {
+      "type": "number",
+      "label": "Q弹程度",
+      "min": 0,
+      "max": 15,
+      "step": 1,
+      "default": 10
+    }
+  },
+  "settingsDefaults": {
+    "systemHands": false,
+    "qMode": "classic",
+    "swayPct": 100,
+    "qLevel": 10
+  }
+}

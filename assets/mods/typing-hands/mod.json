@@ -1,0 +1,157 @@
+{
+  "id": "typing-hands",
+  "name": "手手打字（Bongo 双手）",
+  "description": "在余额挂件上显示圆手，随 DSH 页面内按键按压回弹。",
+  "version": "0.1.0",
+  "author": "dsh-whale-widget",
+  "order": 70,
+  "defaultEnabled": true,
+  "capabilities": [
+    "window",
+    "dom"
+  ],
+  "platforms": [
+    "web",
+    "desktop"
+  ],
+  "hasCustomUi": true,
+  "settingsSchema": {
+    "handWidthPct": {
+      "type": "number",
+      "label": "手宽（%）",
+      "min": 8,
+      "max": 25,
+      "step": 0.01,
+      "default": 15
+    },
+    "handAspectPct": {
+      "type": "number",
+      "label": "手高宽比（%）",
+      "min": 1,
+      "max": 100,
+      "step": 0.01,
+      "default": 80
+    },
+    "handSpreadPct": {
+      "type": "number",
+      "label": "双手间距（%）",
+      "min": 0,
+      "max": 100,
+      "step": 0.01,
+      "default": 35
+    },
+    "handAxisPct": {
+      "type": "number",
+      "label": "水平中心（%）",
+      "min": 0,
+      "max": 100,
+      "step": 0.01,
+      "default": 43.76
+    },
+    "handCenterYPct": {
+      "type": "number",
+      "label": "垂直位置（%）",
+      "min": -5,
+      "max": 120,
+      "step": 0.01,
+      "default": 95
+    },
+    "handOutlinePct": {
+      "type": "number",
+      "label": "描边粗细（%）",
+      "min": 0,
+      "max": 250,
+      "step": 0.01,
+      "default": 100
+    },
+    "skinColor": {
+      "type": "text",
+      "label": "肤色（六位十六进制）",
+      "default": "#FFEDE6"
+    },
+    "inkColor": {
+      "type": "text",
+      "label": "描边颜色（六位十六进制）",
+      "default": "#4C2326"
+    },
+    "typingAngleMode": {
+      "type": "select",
+      "label": "打字角度模式",
+      "options": [
+        "off",
+        "random",
+        "position",
+        "position-split"
+      ],
+      "default": "position-split"
+    },
+    "handTypingAngleDeg": {
+      "type": "number",
+      "label": "随机模式最大角度（度）",
+      "min": 0,
+      "max": 60,
+      "step": 0.01,
+      "default": 60
+    },
+    "filterShortcutKeys": {
+      "type": "boolean",
+      "label": "过滤修饰键和组合键",
+      "default": false
+    },
+    "showTrails": {
+      "type": "boolean",
+      "label": "显示残影",
+      "default": true
+    },
+    "pressDistancePct": {
+      "type": "number",
+      "label": "下压距离（倍率 %）",
+      "default": 75,
+      "min": 0,
+      "max": 250,
+      "step": 0.01
+    },
+    "typingBodyPress": {
+      "type": "boolean",
+      "label": "打字时本体轻按",
+      "default": true
+    },
+    "typingSound": {
+      "type": "boolean",
+      "label": "打字音效",
+      "default": false
+    },
+    "typingSoundSel": {
+      "type": "text",
+      "label": "打字音效选择",
+      "default": "builtin:hit"
+    },
+    "typingVolumePct": {
+      "type": "number",
+      "label": "打字音效音量 %",
+      "default": 5,
+      "min": 0,
+      "max": 200,
+      "step": 0.01
+    }
+  },
+  "settingsDefaults": {
+    "handWidthPct": 15,
+    "handAspectPct": 80,
+    "handSpreadPct": 35,
+    "handAxisPct": 43.76,
+    "handCenterYPct": 95,
+    "handOutlinePct": 100,
+    "skinColor": "#FFEDE6",
+    "inkColor": "#4C2326",
+    "typingAngleMode": "position-split",
+    "handTypingAngleDeg": 60,
+    "filterShortcutKeys": false,
+    "showTrails": true,
+    "pressDistancePct": 75,
+    "typingBodyPress": true,
+    "typingSound": false,
+    "typingSoundSel": "builtin:hit",
+    "typingVolumePct": 5
+  }
+}
