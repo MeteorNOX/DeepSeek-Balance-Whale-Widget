@@ -21234,23 +21234,33 @@ function bubbleCountdownText() {
 }
 var bubbleCountdownTicker = null
 var bubbleCountdownRows = [] // {el, mod}
-function bubbleCountdownApplyStyle(el, mod, peak) {
+function bubbleCountdownApplyStyle(x, peak) {
   try {
+    var el = x.el, mod = x.mod
     var rgb = peak ? (mod.peakRgb || '') : (mod.offRgb || '')
     var col = peak ? (mod.peakColor || '') : (mod.offColor || '')
-    if (!rgb && !col) col = mod.color || ''
-    // 前缀清除该行上所有跑马灯渐变类(含 dshwv-rgb 本体),再按当前状态重设
-    var cls = Array.prototype.slice.call(el.classList || [])
-    for (var i = 0; i < cls.length; i++) {
-      if (String(cls[i]).indexOf('dshwv-rgb') === 0) { try { el.classList.remove(cls[i]) } catch (err) {} }
-    }
-    el.style.color = ''
+    var wantColor = rgb ? '' : (col || mod.color || '')
+    var keep = []
     if (rgb) {
-      var scheme = rgb === true ? 'macaron' : String(rgb || 'macaron')
-      el.classList.add('dshwv-rgb')
-      if (bubbleRgbSchemeOk(scheme)) el.classList.add('dshwv-rgb-' + scheme)
-    } else if (col) {
-      el.style.color = col
+      var scheme = rgb === true ? 'macaron' : String(rgb)
+      keep.push('dshwv-rgb')
+      if (bubbleRgbSchemeOk(scheme)) keep.push('dshwv-rgb-' + scheme)
+    }
+    var cls = Array.prototype.slice.call(el.classList)
+    for (var i = 0; i < cls.length; i++) {
+      if (cls[i].indexOf('dshwv-rgb') === 0 && keep.indexOf(cls[i]) < 0) el.classList.remove(cls[i])
+    }
+    for (var j = 0; j < keep.length; j++) {
+      if (!el.classList.contains(keep[j])) el.classList.add(keep[j])
+    }
+    // 浏览器会把十六进制颜色读回为 rgb(...)，同时记住配置值和实际值。
+    if (x.wantColor !== wantColor || x.appliedColor !== el.style.color) {
+      if (el.style.color !== wantColor) {
+        if (el.style.color) el.style.color = ''
+        if (wantColor) el.style.color = wantColor
+      }
+      x.wantColor = wantColor
+      x.appliedColor = el.style.color
     }
   } catch (err) {}
 }
@@ -21276,8 +21286,9 @@ function bubbleCountdownTick() {
           x.el.textContent = randomSentenceText(x.mod.randomText,x.mod.sources)
           continue
         }
-        x.el.textContent = bubbleCountTextOf(x.mod)
-        bubbleCountdownApplyStyle(x.el, x.mod, cur)
+        var countdown = bubbleCountTextOf(x.mod)
+        if (x.el.textContent !== countdown) x.el.textContent = countdown
+        bubbleCountdownApplyStyle(x, cur)
       } catch (err) {}
     }
     // v733：非倒计时的峰谷行共用这个 ticker（只在状态真的变了时才动 DOM，不打断跑马灯）
