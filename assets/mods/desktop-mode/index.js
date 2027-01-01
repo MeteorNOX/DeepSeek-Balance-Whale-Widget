@@ -65,7 +65,7 @@
         if (result && result.rhythm && !stopped) win.dispatchEvent(new CustomEvent('dshw:rhythm-return',{detail:result.rhythm}))
         // Keep the page runtime's cached overrides in sync with desktop edits.
         if (result && result.bounce && !stopped) {
-          ;['qMode','qLevel','swayPct'].forEach(function(key){
+          ;['qMode','qLevel','swayPct','flipMode'].forEach(function(key){
             if (ctx.settings.get(key)!==result.bounce[key]) ctx.settings.set(key,result.bounce[key])
           })
         }
@@ -110,7 +110,7 @@
       var settings=ctx.settings.get()
       var data={side:side,role:role,anchor:kernel('anchor'),typing:!!settings.systemHands,
         rhythm:!!(win.__DSHWhaleMods?.get?.('audio-beat')?.active || (resume && win.__DSHWhaleMods?.isEnabled?.('audio-beat'))),
-        bounce:{qMode:settings.qMode,qLevel:settings.qLevel,swayPct:settings.swayPct},
+        bounce:{qMode:settings.qMode,qLevel:settings.qLevel,swayPct:settings.swayPct,flipMode:settings.flipMode},
         handoff:!!handoff,resume:!!resume,bubbleStyle:widget ? bubbleStyle(widget) : null,reminders:kernel('reminders')}
       if (resume) hide()
       if (handoff) {

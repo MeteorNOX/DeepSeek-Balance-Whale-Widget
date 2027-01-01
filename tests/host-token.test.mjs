@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { execFileSync } from 'node:child_process'
+import { recordWalletDelta } from '../lib/accounting.mjs'
 import { withUsageLock } from '../lib/ledger-store.mjs'
 import { test, run, installFatalHandlers, skip } from './harness.mjs'
 
@@ -425,6 +426,28 @@ test('#350 同一轮只有一个客户端可以领取通知，过期请求不影
   assert.equal((await claim((await last()).seq)).claimed,true)
 })
 
+test('#398 部分钱包读数恢复时只冲回最近一次下跌，保留历史消费和充值前的消费',()=>{
+  const cur={delta:0}
+  for(const v of [305,300,0,298]) recordWalletDelta(cur,v)
+  assert.equal(cur.delta,7)
+  for(const v of [450,447]) recordWalletDelta(cur,v)
+  assert.equal(cur.delta,10)
+})
+
+test('#397 第三方返回消息但不提供 usage 时仍能领取结束音，不伪造明细',async()=>{
+  const last=()=>getJson(web.base,'/dsh-whale/last-turn.json')
+  const {seq}=await last()
+  const count=JSON.parse(fs.readFileSync(ledgerFile)).events.length
+  emitSessionEvent('no-usage','assistant/message',{turn:1,message:{source:{provider:'gateway',model:'unknown'}}})
+  emitSessionEvent('no-usage','turn/end',{turn:1})
+  const event=await last()
+  assert.equal(event.seq,seq+1)
+  assert.equal(event.soundOnly,true)
+  assert.equal((await postWidget('last-turn',{claimSeq:event.seq})).claimed,true)
+  assert.equal((await postWidget('last-turn',{claimSeq:event.seq})).claimed,false)
+  assert.equal(JSON.parse(fs.readFileSync(ledgerFile)).events.length,count)
+})
+
 test('未额外绑定账号时 deepseek-official 会推送非零金额和 token 统计',async()=>{
   const last=()=>getJson(web.base,'/dsh-whale/last-turn.json')
   const {seq}=await last()
@@ -434,10 +457,14 @@ test('未额外绑定账号时 deepseek-official 会推送非零金额和 token 
     emitSessionEvent('flash-dsh','turn/end',{turn:1})
   }
   finish('deepseek-official-proxy')
-  assert.equal((await last()).seq,seq)
+  const remote=await last()
+  assert.equal(remote.seq,seq+1)
+  assert.equal(remote.amount,0)
+  assert.equal(remote.soundOnly,true)
   finish('deepseek-official')
   const next=await last()
-  assert.equal(next.seq,seq+1)
+  assert.equal(next.seq,seq+2)
+  assert.equal(next.soundOnly,undefined)
   assert.ok(next.amount>0)
   assert.equal(next.tokens,380)
   const token=await getJson(web.base,'/dsh-whale/token-usage.json')

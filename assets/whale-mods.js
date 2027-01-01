@@ -14,7 +14,7 @@
   'use strict';
   if (!root || typeof root !== 'object') return;
 
-var RUNTIME_VERSION = '0.5.1';
+var RUNTIME_VERSION = '0.5.2';
   var LOG_PREFIX = '[dsh-whale:mods]';
 
   /* Logical route prefix for ctx.host.request(); stored without a leading slash

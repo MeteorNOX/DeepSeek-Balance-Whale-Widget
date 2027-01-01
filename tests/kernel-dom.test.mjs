@@ -353,7 +353,7 @@ function createEnv(opts = {}) {
     dispatchEvent: (ev) => { for (const fn of (state.docListeners.get(ev && ev.type) || []).slice()) { try { fn(ev) } catch { /* ignore */ } } return true },
     elementFromPoint: () => null,
     execCommand: () => false,
-    createRange: () => ({ selectNodeContents() {}, collapse() {}, setStart() {}, setEnd() {}, commonAncestorContainer: body }),
+    createRange: () => ({ getClientRects:()=>[], selectNodeContents() {}, collapse() {}, setStart() {}, setEnd() {}, commonAncestorContainer: body }),
     getSelection: () => ({ removeAllRanges() {}, addRange() {}, toString: () => '', rangeCount: 0 }),
   }
   html.ownerDocument = doc; head.ownerDocument = doc; body.ownerDocument = doc; host.ownerDocument = doc
@@ -579,7 +579,15 @@ function createEnv(opts = {}) {
     load() {
       const ctx = vm.createContext(sandbox)
       const src=opts.editorHooks ? KERNEL_SRC.replace('dshwWidgetApi = {',`
-        window.editorHooks={loadSizeCfg,saveConfig,usageFillText,checkModelReminders,estimateMoney,
+        window.editorHooks={loadSizeCfg,saveConfig,
+          timed:ms=>sceneOpen('custom',()=>bubbleRenderModules([{type:'text',text:'TTL'}]),ms),
+          snapFollowTick,viewport,snapCheck,rightGap,
+          dropAt:(x,y)=>{
+            drag={active:true,moved:true,startX:10,startY:10,origLeft:x,origTop:y,w:120,h:120}
+            endDrag({clientX:10,clientY:10,target:root},true,false)
+          },
+          updateModels:m=>{apiModels=m;updateLiveBalanceRows()},
+          spring:()=>pressSpring, configureQ:q=>{currentRole.qBounce=q},usageFillText,checkModelReminders,estimateMoney,
           hint:()=>{render();return lastHintText},modelWalletText,bubbleAmountText,role:()=>currentRole.id,
           mods:()=>whaleSysItem?.mods||[],dismissWaitBubble,checkBudget,syncBusinessClock,bubbleCountdownRegister,bubbleCountdownTick,bubbleCountdownText,bubbleIsPeakNow,usageTodayKeyStr,
           watchTurnAudio:fn=>{playTaskEndSound=fn;playLocalTurn=fn},
@@ -2747,10 +2755,20 @@ test('desktop: 标题栏可返回，Q 弹设置立即应用且不写入角色',a
   assert.equal(rows[sep-1].children[0].textContent,'隐藏菜单按钮')
   assert.equal(rows[sep+1],panel)
   assert.equal(panel.children[0].children[0].textContent,'桌面模式Q弹效果')
-  assert.equal(panel.children[1].children[0].textContent,'横向晃动幅度')
+  assert.equal(panel.children[2].children[0].textContent,'横向晃动幅度')
+  assert.equal(panel.children[3].children[0].textContent,'桌面反转选项')
+  const flipped=()=>kernel.widget.getRoot().classList.contains('dshwv-left')
+  const place=x=>kernel.desktopControl('place',{x:x*env.sandbox.innerWidth-50,y:100,width:100,height:100})
+  place(.2);assert.equal(flipped(),true)
+  place(.52);assert.equal(flipped(),true)
+  place(.8);assert.equal(flipped(),false)
+  place(.48);assert.equal(flipped(),false)
+  syncBounce({flipMode:'always'});place(.8);assert.equal(flipped(),true)
+  syncBounce({flipMode:'never'});place(.2);assert.equal(flipped(),false)
+  syncBounce({qMode:'custom',qLevel:5.5})
   assert.equal(panel.querySelectorAll('.dshwv-comboqvalue').length,2)
   const level=panel.querySelector('.dshwv-comboqlevel').querySelector('input')
-  const sway=panel.querySelector('input')
+  const sway=panel.children[2].querySelector('input')
   assert.equal(kernel.desktopControl('sway'),100)
   assert.deepEqual([sway.min,sway.max,sway.step,sway.value],['0','20','1','10'])
   assert.deepEqual([level.min,level.max,level.step,level.value],['0','15','1','6'])
@@ -2798,6 +2816,105 @@ async function reminderWindow(routes,reminders,clock=Date.now(),editorHooks=fals
   return {env,kernel,tick,snap,advance:ms=>{clock+=ms},box:env.host.querySelector('.dshwv-pop')}
 }
 
+test('#403 恢复窗口时未执行的定时器立即结算，常驻泡泡可继续显示',async()=>{
+  const p=await reminderWindow({},null,Date.now(),true)
+  const h=p.env.sandbox.editorHooks
+  h.timed(5000)
+  p.advance(5100)
+  p.env.sandbox.dispatchEvent({type:'focus'})
+  assert.equal(h.isShown(),false)
+  assert.equal(p.box.style.visibility,'hidden')
+  h.timed(0)
+  p.advance(60000)
+  p.env.sandbox.dispatchEvent({type:'focus'})
+  assert.equal(h.isShown(),true)
+  assert.equal(p.box.style.visibility,'')
+  p.kernel.unmount()
+})
+test('#397 无报价的远程模型只播放任务结束音，不弹零元提示',async()=>{
+  const p=await reminderWindow({'last-turn.json':{ok:true,seq:421,turn:3,amount:0,soundOnly:true}},null,Date.now(),true)
+  let n=0
+  p.env.sandbox.editorHooks.watchTurnAudio(()=>n++)
+  await p.tick();await p.tick()
+  assert.equal(n,1)
+  assert.equal(p.snap().items.length,0)
+  p.kernel.unmount()
+})
+test('#398 自定义余额行不必关闭再打开即可刷新',async()=>{
+  const p=await reminderWindow({},null,Date.now(),true), h=p.env.sandbox.editorHooks
+  h.show({type:'balance',modelId:'relay'})
+  h.updateModels([{id:'relay',balance:38,currency:'CNY'}])
+  assert.ok(p.box.querySelectorAll('.dshwv-trow').some(el=>el.textContent.includes('38.00')))
+  p.kernel.unmount()
+})
+test('打字轻按使用角色自定义弹簧，连续打字不会把目标锁在按下状态',async()=>{
+  const p=await reminderWindow({},null,Date.now(),true),h=p.env.sandbox.editorHooks
+  h.configureQ({mode:'custom',level:0})
+  assert.equal(p.kernel.desktopControl('typingImpulse'),true)
+  assert.equal(h.spring(),null)
+  h.configureQ({mode:'custom',level:13})
+  p.kernel.desktopControl('typingImpulse')
+  assert.equal(h.spring().level,13)
+  assert.equal(h.spring().target,0)
+  const v=h.spring().velocity
+  p.kernel.desktopControl('typingImpulse')
+  assert.ok(h.spring().velocity>v)
+  assert.equal(h.spring().target,0)
+  p.kernel.unmount()
+})
+test('#399 避让侧栏只改变显示位置，允许拖回文档区和页面右下角，本次展开不抢回',async()=>{
+  const env=createEnv({editorHooks:true})
+  const rect={left:960,top:0,width:480,height:900}
+  addRectFixture(env,{'data-rightbar-col':'true'},rect)
+  addRectFixture(env,{'data-conversation-region':'chat'},{left:200,top:0,width:750,height:900})
+  const storage=env.sandbox.localStorage
+  storage.setItem('dshw-pos', JSON.stringify({v:2,hAnchor:'right',hDist:0,vAnchor:'bottom',vDist:0}))
+  const k=env.load()
+  k.mount(env.host,{force:true})
+  await flushTicks()
+  const h=env.sandbox.editorHooks
+  const pos=()=>k.widget.getState().position
+  const initial=pos()
+  const open=env.host.querySelectorAll('.dshwv-roleimport').find(b=>b.textContent==='自定义')
+  open.click()
+  const row=env.host.querySelectorAll('.dshwv-snapfliprow')[1]
+  const toggle=row.querySelector('input')
+  assert.equal(toggle.checked,false)
+  assert.ok(row.querySelector('.dshwv-askq'))
+  toggle.checked=true
+  toggle.dispatchEvent({type:'change',target:toggle})
+  env.host.querySelector('.dshwv-snapbtn-ok').click()
+  assert.equal(JSON.parse(storage.getItem('dshw-snap')).avoidSidebar,true)
+  assert.equal(h.viewport().w,1440)
+  h.snapFollowTick()
+  assert.equal(pos().left,950-120-h.rightGap())
+  assert.equal(pos().top,initial.top)
+  h.snapCheck()
+  assert.equal(pos().h,'right')
+  rect.width=0
+  h.snapFollowTick()
+  assert.equal(pos().left,initial.left)
+  rect.width=480
+  h.snapFollowTick()
+  h.dropAt(1100,400)
+  assert.equal(pos().left,1100)
+  h.dropAt(1320,780)
+  assert.equal(pos().h,'right')
+  assert.equal(pos().left,initial.left)
+  rect.left=900
+  h.snapFollowTick()
+  assert.equal(pos().left,initial.left)
+  rect.width=0
+  h.snapFollowTick()
+  rect.width=540
+  h.snapFollowTick()
+  assert.equal(pos().left,900-120-h.rightGap())
+  h.dropAt(420,400)
+  rect.left=850
+  h.snapFollowTick()
+  assert.equal(pos().left,420)
+  k.unmount()
+})
 test('表情跟随提示栈，穿过无图层、过期层和关闭动作回退，按压与松开不追加轻按',async()=>{
   let now=Date.now()
   const env=createEnv({editorHooks:true})

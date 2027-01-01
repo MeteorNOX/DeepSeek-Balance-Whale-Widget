@@ -1035,7 +1035,7 @@ var css = [
   ".dshwv-pt-osmanthus{ width:var(--s,14px); height:var(--s,14px); background: radial-gradient(circle at 50% 50%,#fff4bf 0 13%,#d99522 14% 27%,rgba(217,149,34,0) 28%), radial-gradient(circle at 50% 20%,var(--c1,#ffc94f) 0 26%,rgba(255,201,79,0) 27%), radial-gradient(circle at 80% 50%,var(--c2,#ffad33) 0 26%,rgba(255,173,51,0) 27%), radial-gradient(circle at 50% 80%,var(--c1,#ffc94f) 0 26%,rgba(255,201,79,0) 27%), radial-gradient(circle at 20% 50%,var(--c2,#ffad33) 0 26%,rgba(255,173,51,0) 27%); filter:drop-shadow(0 0 4px rgba(255,202,86,.55)) drop-shadow(0 1px 2px rgba(153,99,26,.22));}",
   ".dshwv-pt-osmanthus.is-leaf{ border-radius:84% 14% 78% 24% / 64% 26% 74% 36%;corner-shape:round; background: radial-gradient(circle at 30% 25%,rgba(255,255,255,.46),rgba(255,255,255,0) 46%), linear-gradient(135deg,#d6df8e,#7ca554); filter:drop-shadow(0 2px 3px rgba(88,112,52,.22));}",
   ".dshwv-pt-feather{ width:var(--w,30px); height:var(--h,12px); border-radius:96% 10% 88% 22% / 76% 24% 78% 24%;corner-shape:round; background: linear-gradient(180deg,rgba(92,112,146,0) calc(50% - .65px),rgba(92,112,146,.6) 50%,rgba(92,112,146,0) calc(50% + .65px)), repeating-linear-gradient(68deg,rgba(255,255,255,0) 0 5px,rgba(255,255,255,.3) 5px 6px), radial-gradient(circle at 32% 26%,rgba(255,255,255,.9) 0%,rgba(255,255,255,0) 48%), linear-gradient(135deg,var(--c1,#ffffff),var(--c2,#d5e7f7)); box-shadow:inset 0 0 5px rgba(255,255,255,.48); filter:drop-shadow(0 2px 3px rgba(80,111,148,.2));}",
-  '.dshwv-body{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:50% 100%;transition:transform .22s cubic-bezier(.34,1.56,.64,1)}',
+  '.dshwv-body{position:absolute;left:0;top:0;width:100%;height:100%;will-change:transform;transform-origin:50% 100%;transition:transform .22s cubic-bezier(.34,1.56,.64,1)}',
   // #147 / #366  由单独的 SVG 路径接收指针。图片只负责显示，透明处可直达页面或 iframe。
   '.dshwv-img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none;object-fit:contain;object-position:center;transition:transform .3s ease}',
   '.dshwv-img.dshwv-hit-fallback{pointer-events:auto}',
@@ -3249,13 +3249,13 @@ opacityInput.max = '1'
 opacityInput.step = '0.05'
 opacityInput.className = 'dshwv-range'
 opacityInput.value = '1'
-opacityInput.title = '挂件整体透明度（0.2–1）'
+opacityInput.title = '挂件整体不透明度（0.2–1）'
 opacityInput.addEventListener('input', function () { setOpacity(opacityInput.value) })
 var opacityValEl = document.createElement('span')
 opacityValEl.className = 'dshwv-volpct'
 opacityValEl.textContent = '100%'
 var rowOpacity = menuRow()
-rowOpacity.appendChild(menuLabel('透明度'))
+rowOpacity.appendChild(menuLabel('不透明度'))
 rowOpacity.appendChild(opacityInput)
 rowOpacity.appendChild(opacityValEl)
 var modOpenBtn = document.createElement('button')
@@ -3752,9 +3752,8 @@ function dshwModBuildCard(e) {
   var descTxt = String((e && e.description) || '')
   if (descTxt) descTxt = descTxt.split(/\r?\n/)[0]
   if (descTxt) {
-    var desc = document.createElement('div')
-    desc.className = 'dshwv-moddesc'
-    desc.textContent = descTxt
+    var desc = makeNameCell('dshwv-moddesc', descTxt)
+    bindNameMarquee(card, desc)
     info.appendChild(desc)
   }
   var reason = ''
@@ -6950,6 +6949,13 @@ function loadApiModels(cb, force) {
   apiModelsLoading = true
   apiModelsFetch(3)
 }
+function updateLiveBalanceRows() {
+  if (!bubbleShown || !bubbleScene || bubbleScene.kind !== 'custom' || !Array.isArray(bubbleLiveMods)) return
+  if (bubbleLiveMods.some(function(m) {
+    return m && (['balance','bonus','recharge','today','subscription','quota','plan','columns'].indexOf(m.type)>=0 ||
+      /\{(?:balance|expense|quota|plan|bonus|recharge)/.test(m.text || m.tpl || ''))
+  })) bubbleRowsTo(textBox,bubbleLiveMods)
+}
 function apiModelsFetch(tries) {
   var wasLoaded = apiModelsLoaded
   var opts = { cache: 'no-store' }
@@ -6959,6 +6965,7 @@ function apiModelsFetch(tries) {
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
     .then(function (d) {
       if (d && d.ok && Array.isArray(d.models)) {
+        var previousModels = apiModels
         apiModels = d.models
         apiTemplates = Array.isArray(d.templates) ? d.templates : []
         apiModelsLoaded = true
@@ -6971,6 +6978,10 @@ function apiModelsFetch(tries) {
         if (!wasLoaded) {
           try { if (usagePanelOpen && usageSet !== null) rebuildUsageSubShell() } catch (err) {}
           try { renderBubblePal() } catch (err) {}
+        }
+        if (bubbleShown && bubbleScene && bubbleScene.kind==='custom' &&
+            (!wasLoaded || JSON.stringify(previousModels)!==JSON.stringify(apiModels))) {
+          try { updateLiveBalanceRows() } catch (err) {}
         }
         apiModelsFlushWaiters()
         return
@@ -10685,6 +10696,7 @@ addRangeLine(cL, byCB, cR - cL, 1.5, 'rgba(239,68,68,.8)', '输入框下边缘�
 function syncSnapInputs() {
   try {
     if (!snapEdit) return
+    snapSidebarToggle.checked = snapEdit.avoidSidebar
     if (snapNum.F) {
       snapNum.F.value = String(Math.round(Number(snapEdit.F) || 0))
       snapNum.F.disabled = false
@@ -10823,10 +10835,15 @@ function closeSnapModal(apply) {
   try {
     var gapChanged = !!snapScrollGapBase && (scrollGapOn !== snapScrollGapBase.on || scrollGapPx !== snapScrollGapBase.px)
     if (apply && snapEdit) {
+      var sidebarChanged = snapConfig.avoidSidebar !== snapEdit.avoidSidebar
       snapConfig = cloneSnap(snapEdit)
       fixSnapConfig(snapConfig)
       saveSnapConfig()
-      applySnapConfigNow()
+      if (sidebarChanged) {
+        snapFollowSig = ''
+        syncRightPanel(dshwChatRect())
+        settle()
+      } else applySnapConfigNow()
     }
     // v0.8：「避让滚动条」也属于本弹窗的未保存修改（评审 P2-4）：编辑期间只改内存/UI，
     // 取消时还原；确认时再 settle + saveConfig 落盘。
@@ -10924,7 +10941,7 @@ function snapMakeNum(key, labelText, unitText) {
   snapNumUnit[key] = un
   return cell
 }
-// v0.12 弹窗顺序（用户要求）：标题 → 避让滚动条 → 翻转线（对话界面）→ 吸附全局开关小节 → 预览 → 按钮
+// v0.12 弹窗顺序（用户要求）：标题 → 避让滚动条 → 翻转线（对话界面）→ 避让侧边栏 → 吸附全局开关小节 → 预览 → 按钮
 var snapFlipRow = document.createElement('div')
 snapFlipRow.className = 'dshwv-snapfliprow'
 var snapFlipLabel = document.createElement('span')
@@ -10937,6 +10954,24 @@ snapFlipRow.style.borderRadius = '6px'
 snapFlipRow.style.margin = '0 0 10px'
 snapFlipRow.style.justifyContent = 'flex-start'
 snapCard.appendChild(snapFlipRow)
+var snapSidebarRow = document.createElement('div')
+snapSidebarRow.className = 'dshwv-snapfliprow'
+snapSidebarRow.style.cssText = snapFlipRow.style.cssText
+snapFlipRow.style.marginBottom = '6px'
+var snapSidebarLabel = document.createElement('label')
+snapSidebarLabel.style.cssText = 'display:flex;align-items:center;gap:6px;cursor:pointer'
+snapSidebarLabel.textContent = '避让侧边栏'
+var snapSidebarToggle = document.createElement('input')
+snapSidebarToggle.type = 'checkbox'
+snapSidebarToggle.className = 'dshwv-check'
+snapSidebarToggle.setAttribute('aria-label', '避让侧边栏')
+snapSidebarToggle.addEventListener('change', function () {
+  if (snapEdit) snapEdit.avoidSidebar = snapSidebarToggle.checked
+})
+snapSidebarLabel.appendChild(snapSidebarToggle)
+snapSidebarRow.appendChild(snapSidebarLabel)
+snapSidebarRow.appendChild(dshwvAskDot('右侧栏展开时，如果小鲸鱼挡住了侧栏，她会暂时移到对话区右边，收起侧栏后回到原位。你也可以把她拖回侧栏，直到下次展开前，她都会留在那里。'))
+snapCard.appendChild(snapSidebarRow)
 // 吸附全局开关 + 折叠体（与「提示与音效设置」同一套 dshwvFoldEntry / collapseSet 样式）
 snapFold = dshwvFoldEntry(snapCard, '吸附全局开关', {
   checked: true,
@@ -16834,6 +16869,7 @@ var SNAP_KEY = 'dshw-snap'
 var SNAP_VER = 6
 var SNAP_DEFAULTS = {
   enabled: true,
+  avoidSidebar: false,
   F: 50,
   items: {
     pageLeft: { on: true, px: 36 },
@@ -16851,7 +16887,7 @@ var snapConfig = null
 function snapRangeClamp(v) { return clamp(Math.round(Number(v) || 0), 4, 120) }
 function snapFClamp(v) { return clamp(Math.round(Number(v) || 0), 0, 100) }
 function cloneSnap(c) {
-  var out = { enabled: !c || c.enabled !== false, F: (c && typeof c.F === 'number') ? snapFClamp(c.F) : 50, items: {} }
+  var out = { enabled: !c || c.enabled !== false, avoidSidebar: !!(c && c.avoidSidebar), F: (c && typeof c.F === 'number') ? snapFClamp(c.F) : 50, items: {} }
   for (var i = 0; i < SNAP_ITEMS.length; i++) {
     var k = SNAP_ITEMS[i].key
     var it = (c && c.items && c.items[k]) || {}
@@ -16900,6 +16936,7 @@ function loadSnapConfig() {
       var d = JSON.parse(raw)
       if (d && d.v === SNAP_VER) {
         if (typeof d.enabled === 'boolean') snapConfig.enabled = d.enabled
+        if (typeof d.avoidSidebar === 'boolean') snapConfig.avoidSidebar = d.avoidSidebar
         if (typeof d.F === 'number' && isFinite(d.F)) snapConfig.F = d.F
         if (d.items && typeof d.items === 'object') {
           for (var i = 0; i < SNAP_ITEMS.length; i++) {
@@ -17101,22 +17138,22 @@ function bubbleTtlArmed(ttlMs) {
   } catch (err) { bubbleTtlDeadline = 0 }
 }
 function bubbleTtlClear() { bubbleTtlDeadline = 0 }
-// 巡检：只在"本该已经到期"且计时器已经不在了（被节流/挂起）时补收一次
-function bubbleTtlSweep() {
+// 恢复窗口时定时器可能仍挂起，按绝对截止时间立即结算。
+function bubbleTtlSweep(resume) {
   try {
-    if (bubbleTtlTimer || !bubbleTtlDeadline) return
+    if (!bubbleTtlDeadline || (bubbleTtlTimer && resume !== true)) return
     if (!bubbleScene || !(bubbleScene.ttlMs > 0)) { bubbleTtlDeadline = 0; return }
     if (Date.now() < bubbleTtlDeadline) return
-    bubbleTtlDeadline = 0
-    bubbleAutoClose()
+    if (bubbleTtlTimer) clearTimeout(bubbleTtlTimer)
+    bubbleAutoClose(resume === true)
   } catch (err) {}
 }
 // 三条触发路径：页面重新可见（切标签回来）、窗口重新拿到焦点（最小化还原）、以及每秒一次的兜底巡检。
 // 正常前台运行时计时器按时收敛，巡检永远提前返回（不会误收下一个泡泡）。
 try {
-  document.addEventListener('visibilitychange', function () { try { if (!document.hidden) bubbleTtlSweep() } catch (err) {} })
-  window.addEventListener('focus', function () { bubbleTtlSweep() })
-  window.addEventListener('pageshow', function () { bubbleTtlSweep() })
+  document.addEventListener('visibilitychange', function () { try { if (!document.hidden) bubbleTtlSweep(true) } catch (err) {} })
+  window.addEventListener('focus', function () { bubbleTtlSweep(true) })
+  window.addEventListener('pageshow', function () { bubbleTtlSweep(true) })
   setInterval(bubbleTtlSweep, 1000)
 } catch (err) {}
 var bubbleScene = null // { kind:'normal'|'random'|'cost', ttlMs }
@@ -20140,7 +20177,7 @@ function sceneOpen(kind, renderFn, ttlMs, reminder) {
     }
     try { renderFn() } catch (err) {}
     if (!reminder) { try { comboStatesSync() } catch (errS) {} }
-    try { bubbleBox.classList.add('dshwv-pop-open') } catch (err) {}
+    try { bubbleBox.style.visibility = ''; bubbleBox.classList.add('dshwv-pop-open') } catch (err) {}
     // 内容替换(泡泡已开着)时淡入新文字;首次打开不加内联透明度,
     // 文字显隐交给 CSS(.dshwv-pop-open 才显示,带 .36s 延时跟随泡泡成形)
     if (wasOpen) {
@@ -20173,8 +20210,17 @@ function sceneOpen(kind, renderFn, ttlMs, reminder) {
     finish()
   }
 }
-function bubbleAutoClose() {
+function bubbleAutoClose(resume) {
   bubbleTtlTimer = null
+  // A throttled timer can fire before the visibility event. Hide the expired
+  // frame synchronously, including when a queued reminder takes its place.
+  if (resume === true || (typeof document !== 'undefined' && document.hidden) ||
+      (typeof bubbleTtlDeadline !== 'undefined' && bubbleTtlDeadline && Date.now() - bubbleTtlDeadline > 250)) {
+    try {
+      bubbleBox.style.visibility = 'hidden'
+      bubbleBox.classList.remove('dshwv-pop-open')
+    } catch (err) {}
+  }
   // v789：走完这条就说明本次 TTL 已经结算，截止时刻必须清零，否则巡检会误收下一个泡泡
   bubbleTtlClear()
   if (bubbleScene && bubbleScene.kind === 'cost') { if (whaleSysSwapNext()) return; hideCostBubble(); return }
@@ -20288,7 +20334,8 @@ function loadTokenUsage(done, force) {
         if (bubbleShown && bubbleScene && bubbleLiveMods && bubbleLiveMods.some(function (m) {
           return m.type === 'todayTokens' || m.type === 'token' || (m.type === 'random' && JSON.stringify(m.lines || []).indexOf('{today_tokens}') >= 0)
         })) bubbleRowsTo(textBox, bubbleLiveMods)
-        else if (bubbleShown && bubbleScene && typeof bubbleScene.render === 'function' && (bubbleScene.kind === 'custom' || bubbleScene.kind === 'random' || bubbleScene.kind === 'normal')) bubbleScene.render()
+        else if (bubbleShown && bubbleScene && bubbleScene.kind === 'custom' && bubbleLiveMods &&
+                 bubbleLiveMods.some(function(m){return m.type==='columns' || /\{(?:turn|today|all)_/.test(m.tpl || m.text || '')})) bubbleRowsTo(textBox,bubbleLiveMods)
       } catch (err) {}
       if (cbp) { try { cbp() } catch (err) {} }
     }
@@ -21278,12 +21325,14 @@ function bubbleCountdownTick() {
           var pre = x.el.querySelector('.dshwv-progress-prefix')
           var post = x.el.querySelector('.dshwv-progress-suffix')
           if (pre && pre.textContent !== pieces[0]) pre.textContent = pieces[0]
-          if (post && post.textContent !== pieces[1]) post.textContent = pieces.slice(1).join('')
+          var suffix = pieces.slice(1).join('')
+          if (post && post.textContent !== suffix) post.textContent = suffix
         } else if (x.el.textContent !== remaining) x.el.textContent = remaining
         continue
       }
         if (x.mod.randomText) {
-          x.el.textContent = randomSentenceText(x.mod.randomText,x.mod.sources)
+          var sentence = randomSentenceText(x.mod.randomText,x.mod.sources)
+          if (x.el.textContent !== sentence) x.el.textContent = sentence
           continue
         }
         var countdown = bubbleCountTextOf(x.mod)
@@ -21833,7 +21882,10 @@ function bubbleRowsTo(parentEl, mods) {
           if (it0.imgId) pool.push({ imgId: it0.imgId, w: it0.w })
         }
         if (!pool.length) continue
-        var pickIdx = bubblePickLine(pool, md._lastPickImg)
+        var liveScene = parentEl === textBox || parentEl._liveColumn ? bubbleScene : null
+        var imagePicks = liveScene && (liveScene.imagePicks || (liveScene.imagePicks = new WeakMap()))
+        var pickIdx = imagePicks && imagePicks.has(md) ? imagePicks.get(md) : bubblePickLine(pool, md._lastPickImg)
+        if (imagePicks && pickIdx != null) imagePicks.set(md,pickIdx)
         if (pickIdx === null || pickIdx === undefined || !pool[pickIdx]) continue
         md._lastPickImg = pickIdx
         pickId = pool[pickIdx].imgId
@@ -22388,6 +22440,39 @@ function dismissWaitBubble() {
   } catch (err) {}
 }
 function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v) }
+// 避让仅替换显示落点。原始锚点、自由坐标、拖拽边界和落盘位置仍使用完整视口。
+var observedRightPanel = null, sidebarRect = null, sidebarManual = false
+function syncRightPanel(chat) {
+  var panel = !window.whalePet && snapConfig && snapConfig.avoidSidebar
+    ? snapCandidates('[data-rightbar-col]')[0] : null
+  if (panel !== observedRightPanel && snapFollowRO) {
+    if (observedRightPanel) snapFollowRO.unobserve(observedRightPanel)
+    observedRightPanel = panel
+    if (panel) snapFollowRO.observe(panel)
+  }
+  sidebarRect = null
+  if (!panel || snapCandidates('[data-rightbar-collapsed]').length) {
+    sidebarManual = false
+    return
+  }
+  // 全屏没有可让出的对话区，保留挂件及用户在本次展开期间的手动落点。
+  if (snapCandidates('[data-rightbar-fullscreen]').length) return
+  var r = panel.getBoundingClientRect()
+  if (r.width <= 1 || r.height <= 1 || r.left >= window.innerWidth) {
+    sidebarManual = false
+    return
+  }
+  if (r.left > 0) sidebarRect = { left: r.left, top: r.top, bottom: r.bottom, edge: Math.min(r.left, chat.right) }
+}
+function overlapsSidebar(x, y, w, h) {
+  return sidebarRect && x + w > sidebarRect.left + 0.5 && y < sidebarRect.bottom && y + h > sidebarRect.top
+}
+function sidebarLeft(w, h) {
+  if (sidebarRect && !sidebarManual && !(drag && drag.active) && overlapsSidebar(state.left, state.top, w, h)) {
+    return Math.max(0, sidebarRect.edge - w - rightGap())
+  }
+  return state.left
+}
 function viewport() {
   return {
     w: window.innerWidth || document.documentElement.clientWidth || 1280,
@@ -22467,6 +22552,7 @@ function animateAmount(from, to, currency, duration) {
       animId = null
       shown = to
       dshwFitAmount(amountEl, fmt(to, currency))
+      try { updateLiveBalanceRows() } catch (err) {}
     }
   }
   animId = requestAnimationFrame(step)
@@ -22537,8 +22623,9 @@ function snapSpringStop() {
 function snapSpringWrite() {
   try {
     var vp = viewport()
-    var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-    var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+    var widgetRect = root.getBoundingClientRect()
+    var w = widgetRect.width || root.offsetWidth || 0
+    var h = widgetRect.height || root.offsetHeight || 0
     var bounds = collisionLimits(w,h,vp)
     root.style.left = clamp(snapSpringX, bounds.minX, bounds.maxX) + 'px'
     root.style.top = clamp(snapSpringY, bounds.minY, bounds.maxY) + 'px'
@@ -22614,7 +22701,18 @@ function snapSpringStep(ts) {
     snapSpringRaf = 0
   }
 }
-function syncRoleFacing() {
+function desktopFacing(x, w, prev) {
+  if (desktopBounce.flipMode === 'always') return true
+  if (desktopBounce.flipMode === 'never') return false
+  var center = x + w / 2, screenWidth = window.innerWidth
+  if (center <= screenWidth * .45) return true
+  if (center >= screenWidth * .55) return false
+  return !!prev
+}
+function syncRoleFacing(width) {
+  if (typeof desktopBounce !== 'undefined' && desktopBounce && Number.isFinite(state.left)) {
+    state.flip = desktopFacing(state.left,width || root.offsetWidth,state.flip)
+  }
   var flipped = !!state.flip
   var moveMenu = menuOpen && menuUserLeft === null && root.classList.contains('dshwv-left') !== flipped
   root.classList.toggle('dshwv-left', flipped)
@@ -22624,6 +22722,7 @@ function syncRoleFacing() {
 }
 function express() {
   if (drag && drag.active) {
+    if (typeof desktopBounce !== 'undefined' && desktopBounce && drag.moved) syncRoleFacing(drag.w)
     root.style.transform = 'translate3d(' + (state.left - drag.origLeft) + 'px,' + (state.top - drag.origTop) + 'px,0)'
     return
   }
@@ -22636,13 +22735,14 @@ function express() {
   var box = currentRole && currentRole.collisionBox
   if (!box || !box.enabled || !box.top) state.top = clampWidgetTop(state.top)
   syncRoleFacing()
+  var targetLeft = sidebarLeft(pmWidth, pmHeight)
   // v0.11：已显示且不是拖动中 → 走弹簧（吸附 / 跟随都平滑）；否则直接落位
   if (snapSpringWanted()) {
-    snapSpringTo(state.left, state.top)
+    snapSpringTo(targetLeft, state.top)
     return
   }
   snapSpringStop()
-  root.style.left = state.left + 'px'
+  root.style.left = targetLeft + 'px'
   root.style.top = state.top + 'px'
 }
 // ===== v0.11：吸附点指示（bongo 的 .dsnw-snap-dots 同款）=====
@@ -22801,8 +22901,9 @@ function settle() {
       state.hOff = state.left
     }
   }
-  var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-  var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+  var widgetRect = root.getBoundingClientRect()
+  var w = widgetRect.width || root.offsetWidth || 0
+  var h = widgetRect.height || root.offsetHeight || 0
   pmWidth = w; pmHeight = h
   var bounds = collisionLimits(w,h,vp)
   dshwSetTextScale(dshwCanvasWidth(w))
@@ -22907,7 +23008,7 @@ function dshwVisibleElRect(el) {
 // 真实对话界面 rect（未找到时返回 null；供首帧等待与边界候选使用）
 // Cache only candidate lists. Visibility, priority and geometry stay live.
 var snapLists = Object.create(null)
-var snapAttrs = ['data-conversation-region','data-conversation-scroll','data-question-key','data-approval-key','data-plan-review-key','data-testid','data-goal-bar','data-queue-dock','data-composer-card','data-composer-input']
+var snapAttrs = ['data-rightbar-col','data-rightbar-collapsed','data-rightbar-fullscreen','data-conversation-region','data-conversation-scroll','data-question-key','data-approval-key','data-plan-review-key','data-testid','data-goal-bar','data-queue-dock','data-composer-card','data-composer-input']
 var snapTargets = snapAttrs.map(function (key) {
   return key === 'data-testid' ? '[data-testid="todo-panel"]' : '[' + key + ']'
 }).join(',')
@@ -23225,9 +23326,10 @@ function dshwApplyMagnetPlan(plan) {
 // 左右贴窗口边时图像中心自然落在对话界面中线两侧，朝向仍朝屏幕内）。v0.10：吸附全局关闭时翻转仍生效。
 function refreshFlip() {
   try {
-    var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-    var h = root.offsetHeight || root.getBoundingClientRect().height || 0
-    var ac = artCenterAt(state.left, state.top, w, h, !!state.flip)
+    var widgetRect = root.getBoundingClientRect()
+    var w = widgetRect.width || root.offsetWidth || 0
+    var h = widgetRect.height || root.offsetHeight || 0
+    var ac = artCenterAt(sidebarLeft(w, h), state.top, w, h, !!state.flip)
     if (typeof window === 'undefined' || !window.whalePet) state.flip = dshwFlipByCenter(ac.cx, dshwChatRect(), !!state.flip)
     var bounds = collisionLimits(w,h,viewport())
     if (bounds.on) {
@@ -23310,6 +23412,7 @@ function snapFollowProbe() {
 function snapFollowTick() {
   try {
     var chat = dshwChatRect()
+    syncRightPanel(chat)
     var cardEl = dshwSnapCardEl()
     snapFollowSyncCard(cardEl)
     var card = cardEl ? dshwVisibleElRect(cardEl) : null
@@ -23318,13 +23421,15 @@ function snapFollowTick() {
     var sig = n1(chat.left) + ',' + n1(chat.top) + ',' + n1(chat.width) + ',' + n1(chat.height) + '|' +
       (card ? (n1(card.left) + ',' + n1(card.top) + ',' + n1(card.right) + ',' + n1(card.bottom)) : '-') + '|' +
       n1(vp.w) + ',' + n1(vp.h) + '|' + n1(root.offsetWidth) + ',' + n1(root.offsetHeight) + ',' + n1(widgetTopMin())
+    if (sidebarRect) sig += '|' + n1(sidebarRect.left) + ',' + n1(sidebarRect.top) + ',' + n1(sidebarRect.bottom)
     // Resize and target replacement update the snapshot outside the pointermove handler.
     snapLayout = { chat: chat, card: card }
     if (drag && drag.active) {
       drag.layout = snapLayout
       drag.vp = vp
-      drag.w = root.offsetWidth || drag.w
-      drag.h = root.offsetHeight || drag.h
+      var dragBox = root.getBoundingClientRect()
+      drag.w = dragBox.width || drag.w
+      drag.h = dragBox.height || drag.h
       if (drag.moved) snapDotsShow()
       return
     }
@@ -23492,6 +23597,7 @@ function refresh(manual) {
         syncBusinessClock(data.clock)
       }
       if (data && data.ok) {
+        var prevToday = state.todayUsage
         var nb = Number(data.totalBalance)
         var nc = String(data.currency || 'CNY')
         var changed = state.balance !== null && (nb !== state.balance || nc !== state.currency)
@@ -23542,6 +23648,7 @@ function refresh(manual) {
           state.status = 'ok'
           render()
         }
+        if ((changed && !animId) || prevToday!==state.todayUsage) { try { updateLiveBalanceRows() } catch (err) {} }
       } else {
         state.status = 'error'
         state.message = (data && data.error) ? String(data.error) : '获取失败'
@@ -23690,8 +23797,9 @@ function saveConfig() {
 function saveAnchorPos() {
   try {
     var vp = viewport()
-    var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-    var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+    var widgetRect = root.getBoundingClientRect()
+    var w = widgetRect.width || root.offsetWidth || 0
+    var h = widgetRect.height || root.offsetHeight || 0
     var bounds = collisionLimits(w,h,vp)
     w = bounds.w; h = bounds.h
     var leftDist = isFinite(state.left) ? state.left + bounds.l : 0
@@ -23842,6 +23950,7 @@ function setScale(v) {
   // corner; shrinking pulls it back toward the corner. The whale always hugs
   // its corner while scaling.
   var fx = state.flip ? rect.left : rect.right
+  if (sidebarLeft(rect.width, rect.height) !== state.left) fx = state.left + (state.flip ? 0 : rect.width)
   var fy = rect.bottom
   state.scale = next
   root.style.setProperty('--dshw-scale', String(next))
@@ -23850,6 +23959,7 @@ function setScale(v) {
   // keep the corner fixed while resizing; the position correction applies
   // instantly because the caller disables the transition for the whole drag
   var r2 = root.getBoundingClientRect()
+  pmWidth = r2.width; pmHeight = r2.height
   dshwSetTextScale(dshwCanvasWidth(r2.width))
   var vp = viewport()
   var bounds = collisionLimits(r2.width,r2.height,vp)
@@ -24249,9 +24359,9 @@ function setPressSpring(level, down, beat) {
 }
 // Fade the last pixels of a desktop rebound using the spring's energy.
 // A zero crossing with high velocity is still part of the main bounce.
-function settleDesktopPress(value,velocity) {
+function settleDesktopPress(value,velocity,horizontal) {
   var energy=Math.hypot(value,velocity/30)
-  var t=Math.max(0,Math.min(1,(energy-.0015)/.012))
+  var t=Math.max(0,Math.min(1,horizontal ? (energy-.006)/.032 : (energy-.0015)/.012))
   return value*t*t*(3-2*t)
 }
 function stepPressSpring(now) {
@@ -24284,8 +24394,12 @@ function stepPressSpring(now) {
     s.velocity = 0
   } else s.frame = requestAnimationFrame(stepPressSpring)
   var sq = Math.max(-0.18,Math.min(0.18,s.value))
-  if (window.whalePet && !s.target) sq=settleDesktopPress(sq,s.velocity)
-  body.style.transform = 'scale(' + (1 + sq * 0.80).toFixed(4) + ',' + (1 - sq * 1.10).toFixed(4) + ')'
+  var widthSquash = sq
+  if (!s.target && typeof settleDesktopPress === 'function') {
+    widthSquash=settleDesktopPress(sq,s.velocity,true)
+    sq=settleDesktopPress(sq,s.velocity)
+  }
+  body.style.transform = 'scale(' + (1 + widthSquash * 0.80).toFixed(4) + ',' + (1 - sq * 1.10).toFixed(4) + ')'
 }
 function pressDown(opts) {
   if (comboExprPressTimer) { clearTimeout(comboExprPressTimer); comboExprPressTimer = 0 }
@@ -24296,7 +24410,7 @@ function pressDown(opts) {
   pressTransform = opts && opts.light ? 'scaleY(0.96) scaleX(1.02)' : SQUISH
   pressVisualStartedAt = performance.now()
   var q = (typeof desktopBounce !== 'undefined' && desktopBounce) || (currentRole && currentRole.qBounce)
-  if (q && q.mode === 'custom' && !(opts && opts.light)) {
+  if (q && q.mode === 'custom' && !(opts && opts.light && opts.visualOnly)) {
     setPressSpring(q.level,true)
   } else {
     stopPressSpring()
@@ -24389,6 +24503,8 @@ function closeMenu() {
 }
 function snapCheck() {
   if (window.whalePet) return
+  // 关菜单时不能把临时落点重新吸附、保存为永久锚点。
+  if (sidebarLeft(pmWidth, pmHeight) !== state.left) { settle(); return }
   if (!snapConfig || snapConfig.enabled === false) return
   var rect = root.getBoundingClientRect()
   var vp = viewport()
@@ -24810,7 +24926,7 @@ function comboExpressionChanged(key) {
   var prev = comboExprKey
   comboExprKey = key
   if (key === 'press' || key === 'release' || prev === 'press' || prev === 'release') return
-  if (pressing || (drag && drag.active) || (pressSpring && pressSpring.beat)) return
+  if (pressing || (drag && drag.active) || pressSpring) return
   // 只走本体的轻按动画。不会产生 press/release 状态、声音或 MOD 事件。
   pressDown({light:true, visualOnly:true})
   comboExprPressTimer = setTimeout(function () {
@@ -25381,6 +25497,7 @@ function bindNameMarquee(item, nameEl) {
       return t
     }
     function cycle() {
+      if (item.isConnected === false) return stop()
       var dist = distOf()
       var dur = Math.max(200, (dist / MARQ_SPEED) * 1000)
       timer = setTimeout(function () { try { cycle() } catch (err) {} }, dur + 40)
@@ -31059,7 +31176,7 @@ function onDocPointerDown(e) {
     root.style.top=rect.top+'px'
     root.style.translate=''
   }
-  drag = { active: true, layout: snapLayout || { chat: dshwChatRect(), card: dshwSnapCardRect() }, startX: e.clientX, startY: e.clientY, origLeft: rect.left, origTop: rect.top, w: rect.width, h: rect.height, moved: false, vp: vp, fromPoint: !!state.snapPoint }
+  drag = { active: true, layout: snapLayout || { chat: dshwChatRect(), card: dshwSnapCardRect() }, startX: e.clientX, startY: e.clientY, origLeft: rect.left, savedLeft: state.left, origTop: rect.top, w: rect.width, h: rect.height, moved: false, vp: vp, fromPoint: !!state.snapPoint }
   drag.pointerId = e.pointerId
   // 指针即使移到下方按钮或 iframe 上，松开及后续 click 仍归这次拖动。
   try { root.setPointerCapture(e.pointerId) } catch (err) {}
@@ -31082,9 +31199,7 @@ function onDocPointerMove(e) {
     // v0.24：真正拖动（位移过阈值）→ press 让位给 drag 状态
     try { comboStatesSync() } catch (errD) {}
   }
-  // Keep the pre-drag flip orientation while dragging (state.h/v stay as they
-  // were); on release endDrag() recomputes the anchors and settle() flips the
-  // class with a smooth transition instead of reverting instantly.
+  // DSH keeps its orientation until release. Desktop follows the active display.
   var bounds = collisionLimits(drag.w,drag.h,drag.vp)
   state.left = clamp(drag.origLeft + dx, bounds.minX, bounds.maxX)
   // v785：拖拽时就把"桌面端窗口控件带"排除在可移动范围外（顶边下限 = 叠层下沿）
@@ -31396,7 +31511,7 @@ function dshwPointerMoveCore(e) {
   }
   // Allow for squash/beat overshoot. During snap motion the visual position can lag state.
   var near = snapSpringOn || !pmWidth || !pmHeight ||
-    (Math.abs(e.clientX - state.left - pmWidth/2) <= pmWidth + 16 &&
+    (Math.abs(e.clientX - sidebarLeft(pmWidth, pmHeight) - pmWidth/2) <= pmWidth + 16 &&
      Math.abs(e.clientY - state.top - pmHeight/2) <= pmHeight + 16)
   var over = near && bodyTargetHit(el, e)
   setWidgetCursor(over ? 'grab' : '')
@@ -31460,13 +31575,19 @@ function endDrag(e, clickAllowed, cancelled) {
                  !isFinite(e.clientX) || !isFinite(e.clientY))
   var zeroBoth = (e && e.clientX === 0 && e.clientY === 0 && drag.moved)
   if (cancelled || noCoord || zeroBoth) {
-    try { state.left = drag.origLeft; state.top = drag.origTop } catch (err) {}
+    try { state.left = drag.savedLeft == null ? drag.origLeft : drag.savedLeft; state.top = drag.origTop } catch (err) {}
     setWidgetCursor('')
     settle()
     return
   }
   setWidgetCursor(isWhaleHit(e) ? 'grab' : '')
   if (clickAllowed && !drag.moved) {
+    // 点击时的细小抖动不能把临时位置写回自由坐标。也继续按下时暂停的避让动画。
+    if (sidebarRect && !sidebarManual && drag.savedLeft != null) {
+      state.left = drag.savedLeft
+      state.top = drag.origTop
+      settle()
+    }
     // 长按刚唤出菜单:这次抬手不再当作点击(避免顺带弹出余额泡)
     if (longPressRecent()) return
     whaleClick()
@@ -31504,6 +31625,8 @@ function endDrag(e, clickAllowed, cancelled) {
   var plan = suppressAll
     ? { off: false, kind: 'free', left: left, top: top, cardH: null, flip: !!state.flip }
     : dshwMagnetPlan({ left: left, top: top, w: drag.w, h: drag.h }, drag.vp, magnetOpts)
+  // 用户明确把角色拖入侧栏后，跟随布局或调整侧栏宽度都不再抢回位置。
+  if (drag.moved && sidebarRect) sidebarManual = !!overlapsSidebar(plan.left, plan.top, drag.w, drag.h)
   dshwApplyMagnetPlan(plan)
   state.left = plan.left
   state.top = plan.top
@@ -31521,8 +31644,9 @@ function applyAnchorPos() {
     if (!vCard && a.vAnchor !== 'top' && a.vAnchor !== 'bottom') return false
     if (['left', 'right', 'chatLeft', 'chatRight', 'card'].indexOf(a.hAnchor) === -1) return false
     var vp = viewport()
-    var w = root.offsetWidth || root.getBoundingClientRect().width || 0
-    var h = root.offsetHeight || root.getBoundingClientRect().height || 0
+    var widgetRect = root.getBoundingClientRect()
+    var w = widgetRect.width || root.offsetWidth || 0
+    var h = widgetRect.height || root.offsetHeight || 0
     var bounds = collisionLimits(w,h,vp)
     var maxOffH = Math.max(0, vp.w - bounds.w)
     var maxOffV = Math.max(0, vp.h - bounds.h)
@@ -32158,7 +32282,7 @@ function playLocalTurn(detail) {
 function notifyTurnOnce(d) {
   function play() {
     if (dshwI.disposed || desktopAway) return
-    if (typeof systemNotice === 'function') systemNotice('turnCost', d)
+    if (!d.soundOnly && typeof systemNotice === 'function') systemNotice('turnCost', d)
     if (d.localId) playLocalTurn(d)
     else playTaskEndSound()
   }
@@ -32217,7 +32341,7 @@ function pollLastTurn() {
           if (d.claimNotice || d.seq > sharedSeq) notifyTurnOnce(d)
           try { dshwEmit('turnEnd', { turn: d.turn, amount: d.amount, ts: Date.now() }) } catch (err) {}
           var shown = false
-          if (d.turn !== null && d.amount !== null) {
+          if (!d.soundOnly && d.turn !== null && d.amount !== null) {
             shown = showCostBubble(Number(d.amount),d)
             try { dshwEmit('cost', { amount: Number(d.amount), turn: d.turn, ts: Date.now() }) } catch (err) {}
           }
@@ -32257,14 +32381,14 @@ function desktopPlace(pos) {
   if (drag && drag.active) return
   state.h=state.v=state.cardH=null
   state.snapPoint=false
-  if (typeof pos.flip==='boolean') state.flip=pos.flip
+  state.flip=desktopFacing(pos.x,w,!pos.follow && typeof pos.flip==='boolean' ? pos.flip : state.flip)
   var b=collisionLimits(w,h,viewport())
   var left=b.minX+4, right=Math.max(left,b.maxX-4)
   var top=pos.topEdge ? 4-h : b.minY+4
   state.left=state.hOff=clamp(pos.x,left,right)
   state.top=state.vOff=clamp(pos.y,top,Math.max(top,b.maxY))
   if (snapSpringOn) snapSpringStop()
-  syncRoleFacing()
+  syncRoleFacing(w)
   // Keep the anchor in layout coordinates, and put motion on the compositor.
   // Like Bongo, rebase occasionally so the layer stays near the visible screen.
   var dx=state.left-parseFloat(root.style.left)
@@ -32308,7 +32432,6 @@ function desktopBouncePanel(opts) {
   swayValue.className='dshwv-comboqvalue'
   swayRow.appendChild(sway)
   swayRow.appendChild(swayValue)
-  wrap.appendChild(swayRow)
   var detail=menuRow()
   detail.classList.add('dshwv-comboqlevel')
   detail.appendChild(menuLabel('Q弹程度'))
@@ -32322,8 +32445,21 @@ function desktopBouncePanel(opts) {
   detail.appendChild(level)
   detail.appendChild(value)
   wrap.appendChild(detail)
+  wrap.appendChild(swayRow)
+  var orientation=menuRow(), flip=document.createElement('select')
+  orientation.appendChild(menuLabel('桌面反转选项'))
+  flip.setAttribute('aria-label','桌面反转选项')
+  flip.appendChild(soundOpt('auto','自动翻转'))
+  flip.appendChild(soundOpt('never','始终不翻转'))
+  flip.appendChild(soundOpt('always','始终翻转'))
+  orientation.appendChild(flip)
+  wrap.appendChild(orientation)
+  var flipDrop=dshwCustSel(flip)
+  flip.addEventListener('change',function(){change('flipMode',true)})
   function swayPercent() { return Math.round(Number(sway.value)*10) }
   function sync(settings) {
+    flip.value=['always','never'].indexOf(settings.flipMode)>=0 ? settings.flipMode : 'auto'
+    flipDrop.sync()
     mode.value=settings.qMode==='custom'?'custom':'classic'
     level.value=String(Number.isFinite(settings.qLevel)?Math.round(settings.qLevel):10)
     sway.value=String(Number.isFinite(settings.swayPct)?Math.round(settings.swayPct/10):10)
@@ -32337,10 +32473,18 @@ function desktopBouncePanel(opts) {
       desktopBounce.mode=mode.value
       desktopBounce.level=Number(level.value)
       desktopBounce.swayPct=swayPercent()
+      if (desktopBounce.flipMode!==flip.value) {
+        desktopBounce.flipMode=flip.value
+        syncRoleFacing()
+        if (Number.isFinite(state.left) && Number.isFinite(state.top)) {
+          var rect=root.getBoundingClientRect()
+          desktopPlace({x:state.left,y:state.top,width:rect.width,height:rect.height,topEdge:state.top<4})
+        }
+      }
     }
   }
   function change(key,persist) {
-    var settings={qMode:mode.value,qLevel:Number(level.value),swayPct:swayPercent()}
+    var settings={qMode:mode.value,qLevel:Number(level.value),swayPct:swayPercent(),flipMode:flip.value}
     sync(settings)
     if (persist) opts.commit(key,settings[key],settings)
   }
@@ -32374,6 +32518,14 @@ function desktopComposerRect() {
     {left:0,width:window.innerWidth,top:Math.max(0,window.innerHeight-150)}
 }
 function desktopControl(action,data) {
+  if (action==='settle') return settleDesktopPress(data.value,data.velocity,data.horizontal)
+  // Reuse the active spring for typing without synthesizing clicks or sounds.
+  if (action==='typingImpulse') {
+    var q=desktopBounce || (currentRole && currentRole.qBounce)
+    if (!q || q.mode!=='custom') return false
+    if (!pressing && !comboExprPressTimer && q.level>0) setPressSpring(q.level,false)
+    return true
+  }
   if (action==='bouncePanel' && (data.host || window.whalePet)) return desktopBouncePanel(data)
   if (action==='dragging') return !!(drag && drag.active && drag.moved && !drag.handoff)
   if (action==='freezeDrag') {
@@ -32463,7 +32615,6 @@ function desktopControl(action,data) {
     return fold.body
   }
   if (action==='relayout') { if (menuOpen) positionMenu(); return }
-  if (action==='settle') return settleDesktopPress(data.value,data.velocity)
   if (action==='sway') return desktopBounce.swayPct
   if (action==='bounce') return desktopBounce.mode==='custom' ? desktopBounce.level : 10
   if (action==='hit') {
@@ -32489,7 +32640,7 @@ dshwWidgetApi = {
   triggerBeat: function (opts) { try { img.classList.remove('dshwv-beat'); void img.offsetWidth; img.classList.add('dshwv-beat'); if (dshwBeatTimer) clearTimeout(dshwBeatTimer); dshwBeatTimer = setTimeout(function () { dshwBeatTimer = null; try { img.classList.remove('dshwv-beat') } catch (err) {} }, (opts && Number(opts.durationMs)) || 360); return true } catch (err) { return false } },
   triggerTyping: function (opts) { try { dshwEmit('typing', { side: (opts && opts.side) || 'right' }); root.classList.add('dshwv-typing'); try { comboStateSet('typing', (opts && Number(opts.durationMs)) || 900) } catch (errT) {} if (dshwTypingTimer) clearTimeout(dshwTypingTimer); dshwTypingTimer = setTimeout(function () { dshwTypingTimer = null; try { root.classList.remove('dshwv-typing') } catch (err) {} }, (opts && Number(opts.durationMs)) || 900); return true } catch (err) { return false } },
   setText: function (text) { try { if (!bubbleShown || !textBox) return false; textBox.textContent = String(text === null || text === undefined ? '' : text); return true } catch (err) { return false } },
-  getState: function () { try { return { mounted: true, scale: Number(state.scale) || 1, opacity: (typeof opacityVal === 'number' ? opacityVal : 1), balance: state.balance, currency: state.currency, bubbleShown: !!bubbleShown, revealed: !!snapHasShown, position: { left: state.left, top: state.top, h: state.h, v: state.v, hOff: state.hOff, vOff: state.vOff, cardH: state.cardH ? { mode: state.cardH.mode, value: state.cardH.value } : null }, theme: 'default',
+  getState: function () { try { return { mounted: true, scale: Number(state.scale) || 1, opacity: (typeof opacityVal === 'number' ? opacityVal : 1), balance: state.balance, currency: state.currency, bubbleShown: !!bubbleShown, revealed: !!snapHasShown, position: { left: sidebarLeft(pmWidth, pmHeight), top: state.top, h: state.h, v: state.v, hOff: state.hOff, vOff: state.vOff, cardH: state.cardH ? { mode: state.cardH.mode, value: state.cardH.value } : null }, theme: 'default',
     // v0.17：角色盒（碰撞箱）尺寸与命中图尺寸（均 ≤610×610；非方角色如 610×400）供验收/测试读取
     box: { w: roleBox.w, h: roleBox.h }, hit: { w: hitW, h: hitH, ready: !!hitReady, failed: !!hitFailed } } } catch (err) { return { mounted: true } } },
   getRoot: function () { return root }

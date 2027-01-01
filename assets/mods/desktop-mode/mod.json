@@ -31,6 +31,12 @@
       ],
       "default": "classic"
     },
+    "flipMode": {
+      "type": "select",
+      "label": "桌面反转选项",
+      "options": ["auto", "never", "always"],
+      "default": "auto"
+    },
     "swayPct": {
       "type": "number",
       "label": "横向晃动幅度",
@@ -51,6 +57,7 @@
   "settingsDefaults": {
     "systemHands": false,
     "qMode": "classic",
+    "flipMode": "auto",
     "swayPct": 100,
     "qLevel": 10
   }

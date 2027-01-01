@@ -289,9 +289,13 @@
         var moving = Math.abs(bodySquash.value-bodySquash.target)>.001 || Math.abs(bodySquash.velocity)>.03;
         if (imageBody) {
           var sq=clamp(imageSquash.value,-.18,.18);
-          if (desktop) sq=root.__dshWhaleKernel.desktopControl('settle',{value:sq,velocity:imageSquash.velocity});
+          var widthSq=sq;
+          if (root.__dshWhaleKernel && root.__dshWhaleKernel.desktopControl) {
+            widthSq=root.__dshWhaleKernel.desktopControl('settle',{value:sq,velocity:imageSquash.velocity,horizontal:true});
+            sq=root.__dshWhaleKernel.desktopControl('settle',{value:sq,velocity:imageSquash.velocity});
+          }
           if (Math.abs(imageSquash.value)>.0001 || Math.abs(imageSquash.velocity)>.005) {
-            imageBody.style.scale=(1+sq*.8).toFixed(4)+' '+(1-sq*1.1).toFixed(4);
+            imageBody.style.scale=(1+widthSq*.8).toFixed(4)+' '+(1-sq*1.1).toFixed(4);
             moving=true;
           } else releaseTypingBody();
         }
@@ -327,6 +331,11 @@
       function typingFeedback() {
         if (!cfg.typingBodyPress || bodyPointer!==null || (desktop && root.__dshwRhythmHandsOnly)) return;
         var widget=ctx.widget.getRoot();
+        if (root.__dshWhaleKernel && root.__dshWhaleKernel.desktopControl &&
+            root.__dshWhaleKernel.desktopControl('typingImpulse',{})===true) {
+          if (imageBody) releaseTypingBody();
+          return;
+        }
         imageBody=widget && widget.querySelector && widget.querySelector('.dshwv-body');
         if (!imageBody) return;
         var level=desktop ? root.__dshWhaleKernel.desktopControl('bounce') : 10;

@@ -43,7 +43,7 @@ const ITEM_KEYS = ITEM_DEFS.map((d) => d.key)
 function baseCfg() {
   const items = {}
   for (const k of ITEM_KEYS) items[k] = { on: true, px: 36 }
-  return { enabled: true, F: 50, items }
+  return { enabled: true, avoidSidebar: false, F: 50, items }
 }
 function cfgV6() { return Object.assign({ v: 6 }, baseCfg()) }
 
@@ -118,9 +118,16 @@ function makeConfigEnv(initial) {
 
 test('snap-flip: 配置 v6 默认值与 v3/v4/v5 迁移（enabled/F/每项 on+px，旧档位与四边字段废弃）', () => {
   assert.match(code, /var SNAP_VER = 6\b/, '配置版本应为 v6')
-  assert.match(code, /var SNAP_DEFAULTS = \{\s*enabled:\s*true,\s*F:\s*50,\s*items:\s*\{/, 'v6 默认：enabled true、F 50、items')
+  assert.match(code, /var SNAP_DEFAULTS = \{\s*enabled:\s*true,\s*avoidSidebar:\s*false,\s*F:\s*50,\s*items:\s*\{/, 'v6 默认：enabled true、F 50、items')
   for (const k of ITEM_KEYS) assert.match(code, new RegExp(k + ':\\s*\\{\\s*on:\\s*' + (k==='pageTop'?'false':'true') + ',\\s*px:\\s*36\\s*\\}'), '默认 ' + k + ' 开启且 36px')
   assert.doesNotMatch(code, /function snapBounds\(|function snapZones\(|function snapEditMetrics\(|function snapFrac\(|function ensureSnapPx\(|function unitOf\(|function renderSnapModes\(/, '旧四边/档位辅助函数应已移除')
+  const sidebar = makeConfigEnv({v:6})
+  sidebar.loadSnapConfig()
+  assert.equal(sidebar.snapConfig.avoidSidebar, false)
+  sidebar.snapConfig.avoidSidebar = true
+  sidebar.saveSnapConfig()
+  sidebar.loadSnapConfig()
+  assert.equal(sidebar.snapConfig.avoidSidebar, true)
   // v3 → v6：保留 mode（非 off → enabled），F 重置 50（v3 F 是旧窗口基准），每项 36 全开
   const c1 = makeConfigEnv({ v: 3, mode: 'ratio', ratio: { L: 25, T: 0, R: 30, B: 15, F: 60 }, px: { L: 120, T: 0, R: 120, B: 90, F: 720 } })
   c1.loadSnapConfig()
@@ -522,8 +529,8 @@ test('snap-flip: 卡片/对话界面锚点持久化、吸附全局关闭自由�
   // v0.11：跟随不用"临时关 CSS 过渡"了，改为 bongo 同款弹簧（settle → refreshFlip → express → snapSpringTo）
   assert.equal(code.includes('snapBeginFollowTransition'), false, '不再有 v0.9 的临时关过渡窗口')
   const expressBody = extractFunctionBody(code, 'express')
-  assert.match(expressBody, /if \(snapSpringWanted\(\)\) \{\s*snapSpringTo\(state\.left, state\.top\)\s*return\s*\}/, 'express：已显示且非拖动 → 走弹簧')
-  assert.match(expressBody, /snapSpringStop\(\)\s*root\.style\.left = state\.left \+ 'px'\s*root\.style\.top = state\.top \+ 'px'/, '否则直接落位（拖动/首次显示/setScale）')
+  assert.match(expressBody, /if \(snapSpringWanted\(\)\) \{\s*snapSpringTo\(targetLeft, state\.top\)\s*return\s*\}/, 'express：已显示且非拖动 → 走弹簧')
+  assert.match(expressBody, /snapSpringStop\(\)\s*root\.style\.left = targetLeft \+ 'px'\s*root\.style\.top = state\.top \+ 'px'/, '否则直接落位（拖动/首次显示/setScale）')
   assert.equal(/\.dshwv-root\{[^}]*transition:/.test(code), false, 'root 不再有 CSS 过渡（left/top 走 JS 弹簧；v0.17 起翻转过渡改挂 img/pop）')
   assert.match(code, /\.dshwv-img\{[^}]*transition:transform \.3s ease/, 'v0.17：翻转过渡挂在 .dshwv-img')
   assert.match(code, /\.dshwv-pop\{[^}]*transition:transform \.3s ease/, 'v0.17：翻转过渡挂在 .dshwv-pop')
