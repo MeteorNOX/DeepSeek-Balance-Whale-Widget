@@ -1,0 +1,44 @@
+{
+  "id": "audio-beat",
+  "name": "律动",
+  "version": "0.1.0",
+  "author": "MeteorNOX",
+  "order": 90,
+  "description": "在桌面模式下分析系统播放的声音，让角色跟随音乐节拍轻按。仅在本机处理。",
+  "requiresDesktop": true,
+  "defaultEnabled": false,
+  "platforms": [
+    "web",
+    "desktop"
+  ],
+  "capabilities": [
+    "window",
+    "dom"
+  ],
+  "hasCustomUi": true,
+  "settingsSchema": {
+    "audioBeat": {
+      "type": "boolean",
+      "label": "随背景音乐律动",
+      "default": true
+    },
+    "typingHandsOnly": {
+      "type": "boolean",
+      "label": "律动时打字只动手手",
+      "default": true
+    },
+    "audioBeatLead": {
+      "type": "number",
+      "label": "额外提前量（毫秒）",
+      "min": -100,
+      "max": 150,
+      "step": 5,
+      "default": 80
+    }
+  },
+  "settingsDefaults": {
+    "audioBeat": true,
+    "typingHandsOnly": true,
+    "audioBeatLead": 80
+  }
+}

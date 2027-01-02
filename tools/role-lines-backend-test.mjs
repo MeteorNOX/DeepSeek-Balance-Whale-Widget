@@ -13,8 +13,9 @@ const originalEnv = Object.fromEntries(['DSH_HOME', 'DSHW_ADMIN_HOSTS', 'DSHW_TR
   .map((key) => [key, process.env[key]]))
 const routes = new Map(), effects = []
 let fence = { requestRejection: () => null }, checks = 0
-const jsonFile = path.join(pluginHome, '.dshw-role-lines.json')
-const rolesDir = path.join(pluginHome, 'whale-roles')
+const dataDir = path.join(pluginHome, 'whale-widget')
+const jsonFile = path.join(dataDir, 'role-lines.json')
+const rolesDir = path.join(dataDir, 'roles')
 const roleIndexFile = path.join(rolesDir, 'roles.json')
 const customId = 'role_test'
 const noop = () => {}
@@ -83,6 +84,7 @@ try {
   })
 
   const metadata = config({
+    whale_classic: { lines: [{ text: '普通款' }] },
     default: { name: '默认角色', persona: { tone: 'calm' }, refs: ['a'], lines: [
       { text: '测试句子', source: 'fixture', ref: { page: 1 }, pick: 3, custom: { tags: ['x'] } },
     ] },
@@ -98,7 +100,7 @@ try {
     assert.deepEqual(saved.data.roles, metadata.roles)
     assert.deepEqual((await request('/dsh-whale/role-lines.json')).data, saved.data)
     assert.deepEqual(createRoleLinesStore(jsonFile).read(), { ...metadata, updatedAt: saved.data.updatedAt })
-    assert.equal(fs.readdirSync(pluginHome).some((file) => file.endsWith('.tmp')), false)
+    assert.equal(fs.readdirSync(dataDir).some((file) => file.endsWith('.tmp')), false)
   })
 
   await check('invalid dictionaries, ids, limits and text cannot overwrite existing data', async () => {
@@ -149,7 +151,7 @@ try {
       fs.renameSync = (from, to) => { if (to === jsonFile) throw new Error('simulated rename failure'); return originalRename(from, to) }
       assert.equal((await request('/dsh-whale/role-lines.json', 'PUT', metadata)).status, 500)
       assert.equal(fs.readFileSync(jsonFile, 'utf8'), before)
-      assert.equal(fs.readdirSync(pluginHome).some((file) => file.endsWith('.tmp')), false)
+      assert.equal(fs.readdirSync(dataDir).some((file) => file.endsWith('.tmp')), false)
     } finally { fs.renameSync = originalRename }
     const originalWrite = fs.writeFileSync
     try {
@@ -227,10 +229,10 @@ try {
       fs.renameSync = (from, to) => { if (to === jsonFile) throw new Error('simulated cleanup failure'); return originalRename(from, to) }
       const deleted = await request('/dsh-whale/role-delete.json', 'POST', { id: customId })
       assert.notEqual(deleted.status, 200)
-      assert.match(deleted.data.error, /cleanup failure/)
+      assert.match(deleted.data.error, /role lines cleanup failed/)
       assert.ok(JSON.parse(fs.readFileSync(roleIndexFile)).roles.some((role) => role.id === customId))
       assert.equal(fs.readFileSync(jsonFile, 'utf8'), before)
-      assert.equal(fs.existsSync(path.join(rolesDir, customId + '.png')), true)
+      assert.equal(fs.existsSync(path.join(rolesDir, customId, 'image.png')), true)
     } finally { fs.renameSync = originalRename }
     fs.writeFileSync(jsonFile, '{bad-json')
     assert.notEqual((await request('/dsh-whale/role-delete.json', 'POST', { id: customId })).status, 200)
@@ -246,6 +248,7 @@ try {
       const deleted = await request('/dsh-whale/role-delete.json', 'POST', { id: customId })
       assert.notEqual(deleted.status, 200)
       assert.match(deleted.data.error, /index save failed/)
+      assert.ok(fs.existsSync(path.join(rolesDir, customId, 'image.png')))
       assert.equal(fs.readFileSync(jsonFile, 'utf8'), before)
       assert.ok(JSON.parse(fs.readFileSync(roleIndexFile)).roles.some((role) => role.id === customId))
     } finally { fs.writeFileSync = originalWrite }
@@ -257,7 +260,8 @@ try {
     const saved = (await request('/dsh-whale/role-lines.json')).data
     assert.equal(Object.hasOwn(saved.roles, customId), false)
     assert.deepEqual(saved.roles.default, metadata.roles.default)
-    assert.equal(fs.existsSync(path.join(rolesDir, customId + '.png')), false)
+    assert.deepEqual(saved.roles.whale_classic, metadata.roles.whale_classic)
+    assert.equal(fs.existsSync(path.join(rolesDir, customId, 'image.png')), false)
     const { ok, ...document } = saved
     assert.equal(ok, true)
     assert.equal((await request('/dsh-whale/role-lines.json', 'PUT', document)).status, 200)

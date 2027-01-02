@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><title>小鲸鱼余额挂件</title>
+<style>body{margin:0;background:transparent;overflow:hidden;font:14px system-ui}.dshwv-rolepin,.dshwv-roledel{display:none!important}
+.dshwv-text{font-family:'Segoe UI','Microsoft YaHei',sans-serif}
+.dshwv-follow-motion{position:absolute;inset:0;transform-origin:50% 100%}
+.dshwv-root{will-change:translate}
+.dshwv-body{scale:1 1;will-change:transform,scale}
+.dshw-th-motion,.dshw-th-hand{will-change:transform}
+#return-point{position:fixed;z-index:2147483646;width:14px;height:14px;border-radius:50%;background:#4d6bfe;box-shadow:0 0 0 5px rgba(77,107,254,.20),0 0 0 1px rgba(255,255,255,.7) inset;transform:translate(-50%,-50%);pointer-events:none;transition:width .12s ease,height .12s ease,opacity .12s ease;opacity:.72}
+#return-point.near{width:18px;height:18px;opacity:1}
+#return-hint{position:fixed;z-index:2147483647;transform:translate(-50%,-100%);min-width:190px;padding:9px 13px;border-radius:10px;background:rgba(18,20,28,.88);color:white;font:12px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28);pointer-events:none}
+#return-hint span{display:block;margin-top:6px;height:3px;border-radius:2px;background:#ffffff29;overflow:hidden}
+#return-hint i{display:block;height:100%;background:#6d8cff;transform-origin:left;animation:hold .5s linear}
+@keyframes hold{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+</style>
+<body><div id="host"></div><div id="return-point" hidden></div>
+<div id="return-hint" hidden>保持 0.5 秒回到客户端<span><i></i></span></div>
+<script src="/dsh-whale/asset/whale-widget.js"></script><script src="/dsh-whale/asset/whale-mods.js"></script><script type="module" src="/renderer.js"></script></body></html>

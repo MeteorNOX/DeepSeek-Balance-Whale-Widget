@@ -123,6 +123,7 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/dsh-whale-widget/${VERSION}")
           echo "### dsh-whale-widget v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CODE" != "200" ] && [ "$CODE" != "404" ]; then exit 1; fi
           if [ "$CODE" = "200" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "版本 ${VERSION} 已存在于 npm，跳过发布" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -131,6 +132,12 @@ jobs:
             echo "版本 ${VERSION} 未发布，开始发布" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Verify release notes
+        run: |
+          test -s CHANGELOG.md
+          test -s docs/readme/role-editor.png
+          cp CHANGELOG.md release_notes.md
+          cat release_notes.md
       - name: Publish to npm
         if: steps.check.outputs.exists == 'false' && github.event.inputs.dry_run != 'true'
         run: npm publish --access public --registry https://registry.npmjs.org --provenance=false
@@ -140,47 +147,6 @@ jobs:
 
       # 生成 changelog：上个 v* tag 之后合入 main 的 PR（标题 + 编号），无 tag 则取全部
       # （dry_run 时这一步照样跑 —— 正好用来预览"这次会写出什么说明"）
-      - name: Build release changelog
-        id: changelog
-        if: steps.check.outputs.exists == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
-          if [ -n "$PREV_TAG" ]; then
-            # 用 Unix 时间戳比较：mergedAt 是 UTC(Z)，%cI 带本地时区偏移，字符串比较跨时区会错判
-            SINCE=$(git log -1 --format=%ct "$PREV_TAG")
-            echo "changelog 范围：${PREV_TAG} 之后"
-          else
-            SINCE="0"
-            echo "仓库没有 tag，changelog 回退为全部已合并 PR"
-          fi
-          gh pr list --state merged --base main --limit 500 --json number,title,mergedAt \
-            | jq -r --argjson since "${SINCE:-0}" \
-              '[ .[] | select($since == 0 or (.mergedAt | fromdateiso8601) > $since) ]
-               | sort_by(.number)
-               | .[] | "- \(.title) (#\(.number))"' > pr_lines.md
-          if [ ! -s pr_lines.md ]; then
-            echo "- 本次发布无关联的合并 PR" > pr_lines.md
-          fi
-          {
-            # 手动触发时填的"发版原因"（非空才写）
-            if [ -n "${{ github.event.inputs.reason }}" ]; then
-              echo "${{ github.event.inputs.reason }}"
-              echo
-            fi
-            echo "## What's Changed"
-            echo
-            cat pr_lines.md
-            echo
-            if [ -n "$PREV_TAG" ]; then
-              echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...v${VERSION}"
-            fi
-          } > release_notes.md
-          cat release_notes.md
-
-      # 创建 GitHub Release 与 v<version> tag；幂等：release 已存在则跳过
       - name: Create GitHub Release
         if: steps.check.outputs.exists == 'false' && github.event.inputs.dry_run != 'true'
         env:
@@ -201,4 +167,4 @@ jobs:
         if: github.event.inputs.dry_run == 'true'
         run: |
           echo "### 演练结束（未发布、未建 Release）" >> "$GITHUB_STEP_SUMMARY"
-          echo "上面 'Build release changelog' 那一步打印的就是本次会写入 Release 的说明。" >> "$GITHUB_STEP_SUMMARY"
+          echo "上面 'Verify release notes' 那一步打印的就是本次会写入 Release 的说明。" >> "$GITHUB_STEP_SUMMARY"

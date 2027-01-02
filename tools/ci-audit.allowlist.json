@@ -7,10 +7,6 @@
   ],
   "allow": [
     {
-      "key": "assets/whale-widget.js :: dshwvTplHelpEl.innerHTML = html",
-      "why": "占位符说明浮层。html 由本文件 bubbleTplHelpItems() 拼出，只含本文件写死的占位符名字，不接外部输入。"
-    },
-    {
       "key": "assets/whale-widget.js :: el.innerHTML = html",
       "why": "dshwvHintShow(html) 的落点。调用方传的都是本文件拼的静态说明串；后续若有人把响应数据传进来，这一条就得改。"
     },
@@ -53,6 +49,26 @@
     {
       "key": "assets/whale-widget.js :: th.innerHTML = frameThumbMarkup(frame || frameBuiltin(), null)",
       "why": "F2（第 n 次点击内容）框下拉里那一张卡片的缩略图；frameThumbMarkup() 由本文件用**白名单净化过**的框数据（frameSvgClean）拼 SVG —— 框数据只来自本插件自己的框库/宿主配置，不含外部 HTML。"
+    },
+    {
+      "key": "assets/whale-widget.js :: editBtn.innerHTML = dshwModIconSvg('edit')",
+      "why": "MOD 管理弹窗卡片上的「编辑设置」图标（task-12）。dshwModIconSvg('edit') 返回本文件写死的 <svg><path/></svg> 字面量，kind 只在本文件内部调用点传字面量，不接任何外部输入。"
+    },
+    {
+      "key": "assets/whale-widget.js :: delBtn.innerHTML = dshwModIconSvg('disable')",
+      "why": "MOD 管理弹窗卡片上的「禁用」图标（原「删除」，实际语义为停用+清空设置，用户 m02217 要求改文案）。dshwModIconSvg('disable') 返回本文件写死的 <svg><path/></svg> 字面量，kind 只在本文件内部调用点传字面量，不接任何外部输入。"
+    },
+    {
+      "key": "assets/whale-widget.js :: modFolderBtn.innerHTML = dshwModIconSvg('folder')",
+      "why": "MOD 管理标题旁的「打开文件夹」图标（用户 m02217）。dshwModIconSvg('folder') 返回本文件写死的 <svg><path/></svg> 字面量，不接任何外部输入。"
+    },
+    {
+      "key": "assets/whale-widget.js :: modRefreshBtn.innerHTML = dshwModIconSvg('refresh')",
+      "why": "MOD 管理标题旁的「刷新 MOD 列表」图标（用户 m02761）。dshwModIconSvg('refresh') 返回本文件写死的 <svg><path/></svg> 字面量，kind 只在本文件内部调用点传字面量，不接任何外部输入。"
+    },
+    {
+      "key": "assets/whale-widget.js :: comboEls.pop.innerHTML = frameSvgMarkup(f, null)",
+      "why": "v0.23 角色×泡泡框组合菜单的预览舞台：唯一 innerHTML 在 comboRenderPopFrame()（约 25220 行），f 按草稿 frameId → 全局保底框 → 内置框的顺序用 frameById/framesNow/frameBuiltin 从本机框库解析，和真实泡泡用同一个 frameSvgMarkup() 渲染器（只输出本文件拼的白名单 <svg>/<path>/<ellipse> 标签与属性）；用户自定义 SVG 代码已过宿主 frameSvgSanitize() + 客户端 frameSvgClean()。只写预览节点，不碰真实泡泡，也不拼任何原始用户串。"
     }
   ]
 }

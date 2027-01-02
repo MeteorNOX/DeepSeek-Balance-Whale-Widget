@@ -1,516 +1,233 @@
-# DSH 小鲸鱼记账挂件（DeepSeek Balance Whale Widget）
-
-![DSH 小鲸鱼记账挂件](assets/DSH2.png)
-
-DeepSeek Harness（DSH）Web 界面右下角的常驻挂件：小鲸鱼气泡图 + DeepSeek API 余额 + 今日已用 + 每轮对话消耗，并且**泡泡内容可以完全自定义**（点击序列、模块化排版、并列加权出泡、随机语句/随机图片）。标准 DSH bundle 插件，`dsh plugin` 一键安装，无需任何会话令牌。
-
-> ⚠️ **Codex 版小鲸鱼已迁至独立仓库** → <https://github.com/Yang-huai406/Codex-Whale-Public>（**已安装用户无需重装**；详见下方「两条分支怎么选」）
-<!-- 迁移横幅（v0.3.19 起）：迁移稳定后（约 2026-11，或发过 1–2 个版本）可只删这一行 blockquote，保留下方分支表与「致谢」——别让它长期占着第一屏 -->
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.png"><img src="docs/readme/hero-light.png" alt="小鲸鱼余额挂件 · DeepSeek Harness · 查余额，记用量，陪你打字和听歌。" width="1200"></picture></h1>
 
-## 两条分支怎么选
+<p align="center">
+  <a href="https://www.npmjs.com/package/dsh-whale-widget"><img src="https://img.shields.io/npm/v/dsh-whale-widget?style=flat-square&amp;label=npm&amp;color=8fd6a0&amp;logo=npm&amp;labelColor=5a544a" alt="npm 最新版本"></a>
+  <a href="https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/stargazers"><img src="https://img.shields.io/github/stars/MeteorNOX/DeepSeek-Balance-Whale-Widget?style=flat-square&amp;label=Upstream%20Stars&amp;color=ffd84a" alt="GitHub 星标"></a>
+  <a href="https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/releases"><img src="https://img.shields.io/github/v/release/MeteorNOX/DeepSeek-Balance-Whale-Widget?style=flat-square&amp;label=Upstream%20Release&amp;color=8fd6a0" alt="GitHub 最新发布版"></a>
+  <a href="https://www.npmjs.com/package/dsh-whale-widget"><img src="https://img.shields.io/npm/dm/dsh-whale-widget?style=flat-square&amp;label=npm%20Downloads&amp;color=8fd6a0" alt="npm 每月下载量"></a>
+</p>
 
-本仓库现在只维护**一条产品线**（`main`，同一个包同时支持 DSH Web 与官方桌面客户端）。按你要挂在哪里选：
+<p align="center">
+  <a href="https://trendshift.io/repositories/173469"><img src="https://trendshift.io/api/badge/trendshift/repositories/173469/daily?language=JavaScript" alt="Trendshift · JavaScript 日榜" width="250" height="55"></a>
+  <a href="https://trendshift.io/repositories/173469"><img src="https://trendshift.io/api/badge/trendshift/repositories/173469/monthly?language=JavaScript" alt="Trendshift · JavaScript 月榜" width="250" height="55"></a>
+</p>
 
-| 你要挂在哪 | 用哪条分支 | 安装方式 |
-|---|---|---|
-| **DSH Web 界面右下角**（就是这个 README 描述的插件） | `main`（默认分支） | `dsh plugin --profile web add dsh-whale-widget`（推荐，装 npm 已发布版）；也可以从本仓库装 `dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget`，但那样装的是 **main 当前状态、不跟随已发布版本** |
-| **官方桌面客户端（Electron）右下角** | `main`（同一个包） | ⚠️ **不能用** `--profile web`（桌面端读的是 `desktop` profile，CLI 也拒绝 `--profile desktop`）—— 在桌面端会话里**让 DSH 自己装**，见下方「官方桌面端（Electron 客户端）请先看这一节」 |
-| **Codex 桌面应用**（跟随 Codex 窗口、无独立网页） | ⚠️ **已迁出本仓库** | [新仓库](https://github.com/Yang-huai406/Codex-Whale-Public) · [最新版下载](https://github.com/Yang-huai406/Codex-Whale-Public/releases/latest) · **已安装用户无需重装**<br>**Codex 版迁移公告**：本次迁移保留了**开发历史、历代版本与作者贡献**，并清理了旧图片中的非必要元数据（贡献者致谢见文末「致谢」）。后续更新、问题反馈与版本发布都在新仓库；反馈问题时请注明**版本、系统和复现步骤**，勿上传密钥、完整配置或未脱敏日志。 |
+<p align="center">
+  <a href="MOD-API.md">MOD 文档</a> · <a href="https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues">反馈</a> · <a href="#credits">致谢</a>
+</p>
 
-⚠️ **两条线互不兼容**：Codex 版不能用 `dsh plugin … add` 装进 DSH 网页，本仓库的插件也不能在 Codex 桌面里运行。
+<p align="center">
+  <a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/nav-install-dark.png"><img src="docs/readme/nav-install-light.png" alt="快速开始" width="22%"></picture></a>
+  <a href="#bubbles"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/nav-bubbles-dark.png"><img src="docs/readme/nav-bubbles-light.png" alt="自定义泡泡" width="22%"></picture></a>
+  <a href="#mods"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/nav-mods-dark.png"><img src="docs/readme/nav-mods-light.png" alt="桌面与 MOD" width="22%"></picture></a>
+  <a href="#help"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/nav-help-dark.png"><img src="docs/readme/nav-help-light.png" alt="常见问题" width="22%"></picture></a>
+</p>
 
-⚠️ **安装方式二选一、别混用**（npm 名 / `github:`）—— 它们是同一个包名，先后安装会并存冲突；已经是 `github:` 装的，要换 npm 名请先 `dsh plugin --profile web remove dsh-whale-widget`。
+一只住在 DSH 界面右下角的小鲸鱼娘，QQ弹弹，帮你盯着DeepSeek账户余额，对话结束、提问、授权都可以冒泡提醒你，支持超多自定义以及拓展功能，启用官方MOD后可以拖入桌面
 
-## 特性
+![小鲸鱼依次演示点击查余额、再点抽取「哦鲸鲸...」、每轮结束提醒、进入空闲时段和 DeepSeek 余额预警](docs/whale-preview.png)
 
-### 记账与显示
+<p align="center"><sub>使用默认泡泡模板和示例数据渲染。</sub></p>
 
-- 🐋 **常驻自启**：随 DSH Web 界面每次打开自动出现（标准 DSH bundle 插件）
-- 💰 **余额**：60 秒自动刷新 + 点击鲸鱼手动刷新；余额变化时数字**滚动动画**；瞬时网络抖动自动沿用最近余额不报错。**两种取数方式，API key 优先**：① DSH 凭据里的 `DEEPSEEK_API_KEY`；② **DSH 账号登录态** —— 通过「设置 → 账号与余额」登录了 DeepSeek 账号、又没配 API key 时自动使用（**不需要去 platform 建 key**）
-- 📊 **今日已用（小鲸鱼记账）**：不需要任何令牌。余额**下降**按观测累计为消费，余额**上升**（充值 / 赠金）单独记录、不会冲掉已有消费；检测到余额增加会提示「待核对余额调整」，可在「小鲸鱼记账 → **DeepSeek（内置）→ 设置 → 余额校正**」按实际累计到账金额与非调用扣减校正 —— **「已观测消费」与「余额校正」都是 DeepSeek 账户口径**（由该 API key 的余额观测得出，不含其它厂商；「本机模型费用」才是所有模型的本地估算）（逐轮明细保留 90 天或最多 2 万条、逐日归档保留 365 天，超期数据归档到 `.dshw-usage-archive.json`）；金额按 8 位小数记账、显示保留两位
-- 💬 **每轮对话消耗**：监听 DSH 本机会话事件，按模型**真实 usage**（input / cache / output / reasoning tokens）换算金额，每轮结束弹出消耗泡泡；可开关、自动关闭秒数可设（0 = 不自动关闭），**泡泡内容可自定义**（模块化，金额用 `{cost}` 引用），入口：菜单 → 「音效与提示」→ 「全局设置」→ 展开「每轮消耗提示」→「编辑提示内容」
-- ⛰️ **峰谷定价**：工作日高峰 9:00–12:00、14:00–18:00（北京时间），其余空闲；2026-08-23 起**周末全天谷价**。峰谷模块支持状态文字、倒计时、"梁文峰谷 / !?强强?! / 简洁"等多种样式
-- 📒 **用量记录窗口**：今日模型消费、近 7 天、全部记录；模型占比条；按日期展开逐条明细（含时间与金额）；支持按日期或**模型名搜索**；模型名带友好标注（`deepseek-flash` → `DeepSeek-V4.1-Flash`，旧名标注"同 V4.1 Flash"）
-
-### 交互
-
-- 🖱️ **拖拽 + 吸附**：四边吸附区可自定义（按比例或像素），角落可组合；可关闭吸附自由摆放。**顶部吸附默认值为 0，表示关闭**；想开启请到「菜单 → 吸附与翻转 → 自定义」，选择「比例吸附」或「绝对吸附」，把上侧数值调为正值后点「确认」。上吸附以挂件盒中心进入吸附区为判据，大尺寸挂件需要相应扩大上侧区域；改回 0 可关闭顶部吸附（#152）。
-- 🔄 贴左吸附时整体**水平镜像翻转**（文字同步反向、带动画）
-- 🧸 **按压 Q 弹**玩偶效果（按压时底部坐标不变）
-- 🎚️ **主菜单**：角色、大小滑块、**音效与提示**（这行只剩入口按钮「全局设置」，音效总开关已搬进面板）、气泡全局开关 + 「按压泡泡设置」、避让滚动条、吸附设置、隐藏菜单按钮、资源管理（含余额预警、今日预算、小鲸鱼记账）
-- 🔊 **提示与音效设置**（主菜单 → 「音效与提示」→ 「全局设置」）：**四个入口行** —— **按压音效**（音效组、音量）、**每轮消耗提示**（冒泡提示、自动关闭秒数、任务结束音、提示音量）、**提问提示**、**授权提示**。入口行上就是该事件的**总开关**与**当前值摘要**（如 `默认音效组 · 100%`、`自动关 180s · 叮～`），**点一行才展开**该区的设置项（可同时展开多个）。**每个音效都有独立音量**，每行带「试听」；音效行左侧的 `[✓]` 决定该音效**响不响**（不响 = 仍可冒泡）。底栏 `取消 / 恢复默认 / 保存` —— 面板内的改动**只落内存**，点「保存」才生效，点「取消」完整还原（「恢复默认」之后点取消同样能撤销）
-- 🙈 **可隐藏菜单按钮**：隐藏后，电脑端**右键鲸鱼**、手机端**长按鲸鱼约 1.5 秒**唤出菜单
-- 📱 **移动端友好**：鲸鱼可触摸拖动（自研触摸接管，不会把页面手势判成滚动导致拖不动）；泡泡编辑器支持**长按 0.4 秒进入拖拽排序**；去掉了浏览器默认的点击高亮方块
-
-### 泡泡系统（核心）
-
-- 💬 **点击序列**：第一次点击显示"首次点击泡"，再点进入"再次点击"队列；队列可任意增删排序，还能把两泡**并列为 A/B 加权选择**（每轮按权重抽一个）
-- 🔁 **点按角色推进队列**（可选，在「自定义泡泡」窗口里开）：开启后**点一下角色＝往后推进一项**（第 1→2→3…，走到最后一项再点收起泡泡，下次点按从第 1 项重新开始）；关闭时是原来的行为 —— 点角色回到"首次点击泡"。设置只在这个窗口里，随窗口的「保存」一起生效
-- 🧩 **模块化内容**：一个泡泡由若干模块按行组成，支持类型
-  - 文本、超链接
-  - **随机语句**（全局语句带权重；可选择「当前角色」，将有效角色台词与原有语句合并去重，每句权重为 1，且不连续重复）
-  - **图片/动图**（从泡泡图库选，独占一整行）
-  - **随机图片**（多张图带权重，抽 1 张且不连续重复，同样独占一行）
-  - **总余额(充值金额+赠金)**、**赠金**、**充值余额**、今日已用、峰谷时段、**对话名**（内置数值，内容自动获取，可调占位符与样式；对话名可设「**保留长度**」，超出部分显示为 `...`，`0` = 不截断）
-    - 三个余额类模块的分工：**总余额(充值金额+赠金)** = 充值余额 + 赠金（`{balance_ds}`，老配置里的模块照旧显示，无需重配）；**赠金**（`{bonus_ds}`）与**充值余额**（`{recharge_ds}`）是单独拆出来的两个模块，取不到数时显示 `—`（真的为 0 才显示 `0.00`）
-- 🎨 **逐模块样式**：字体（含自定义字体）、字号、加粗/斜体/下划线、纯色或**跑马灯渐变**配色、底色；文本与随机语句支持悬浮快捷编辑
-- 🖐️ **拖拽排版**：桌面端原生拖拽、移动端长按拖拽；模块可并入某行首/尾、可拆行、整行可排序；**每行最多 6 个模块、泡泡最多 6 行**，图片类模块独占一行且一个泡泡只允许一个
-- 📚 **模块库**：把常用模块"另存"进库，之后在任意泡泡里点击或拖入复用
-- 🏷️ **菜单底部显示当前版本**（**居中**在最下方按钮与菜单底边之间的空隙里，一行 9px 小字；这行**不改变菜单高度** —— 按钮下边距与菜单下内边距各让出一部分、正好等于这行高度。**开发版**显示"下一个版本号 + beta"，例如 `v0.3.19-beta`）
-
-### 提醒
-
-- 🔔 **余额预警**：余额低于设定值时弹提醒，内容可编辑（含图片/随机图片模块）
-- 💸 **今日预算**：今日已用达到设定金额时弹提醒，内容同样可编辑
-- 💬 **每轮消耗提示**：一轮对话结束后弹消耗泡泡，内容同样可编辑（模块化，金额用 `{cost}`）；**开关、自动关闭秒数、提示音量、任务结束音效与内容编辑入口**都在「音效与提示 → 全局设置」面板的「每轮消耗提示」区（主菜单不再单列这一行）
-- ⏳ **等待交互音效**：DSH **需要你回答提问**、或**需要你批准授权**时会响一声并在气泡里提示（默认都是关闭的；打开后与任务结束音共用同一套音效库）。提示内容里的 `{session}` 会替换成**当前对话名**（读不到就显示「当前对话」，超长自动截断为 12 字符 + `...`）。**同一个未回答的提问只响一次**（刷新页面也不会重复响）
-- 三者都支持自动关闭秒数设置；气泡模式不可用时自动退化为居中卡片（卡片内也会渲染图片模块）
-
-### 音效 / 角色 / 图片
-
-- 🔊 **按压 & 松开音效**：内置「小黄鸭」「音效1」两套预置；也可导入音频片段并自由组合成**自定义音效组**（槽位可留空 = 该事件静音）
-- 🎵 **任务结束音**：一轮回复完成时播放；内置两个预设音效 —— 默认 **Minecraft·经验球**（`assets/minecraft-exp-orb.wav`）与 **A**（`assets/task-end-a.wav`），也可选任意片段或音效组
-- ⏳ **提问音 / 授权音**：DSH 需要你回答或批准时播放；与任务结束音共用同一套音效库，**各自可调音量**，音效行左侧的 `[✓]` 决定「响不响」（不响 = 仍会冒泡提示）
-- 🔉 **音量：一条全局 + 三条按事件**：①区「按压音效」的音量是**全局基准**（按压 / 松开音用它）；②③④ 区（每轮消耗提示 / 提问提示 / 授权提示）各有一条自己的音量滑块，每行都带「试听」。**没动过某个事件的滑块时，它跟随①区音量**（入口行摘要会写明 `跟随按压音量 N%`）；**一旦你拖过那个滑块，就按你设的值播**（摘要只显示百分比）。这样既能"一个总音量管全局"，也能单独压低某类提示音。
-- ✂️ **音频片段管理**：导入时可视化裁剪、试听；资源管理窗口（菜单 → 资源管理 → 「管理」）按 **图片 / 音频 两个可折叠入口**统一查看/试听/删除 —— 入口行右侧直接显示数量（如 `角色 1 · 泡泡图 2`、`音效组 3 · 片段 4`），点一行才展开明细；「导入片段」在音频那一区里；收起/展开时会顺带停掉正在试听的那一段
-- 🐳 **自定义角色**：上传自己的鲸鱼图片（图库管理，可回退默认）
-- 🗨️ **角色独立台词**：选择角色后，在「自定义泡泡 → 当前角色台词」填写台词并启用；随机语句模块的「语句来源」可选「当前角色 / 全局语句」。有效角色台词与模块原有语句合并去重后，每句权重都为 1，总权重按语句条数计算。例如角色 20 句、原有 49 句且无重叠时，共 69 句，每句首次抽取概率为 1/69。切换角色后正在显示的随机语句立即更新；角色没有台词或功能关闭时回退模块的全局语句及原权重。旧模块保持全局来源，新建随机语句模块默认选当前角色。默认关闭、空台词表，详细操作与接口见 [ROLE-LINES.md](ROLE-LINES.md)。
-- 🖼️ **泡泡图库**：内置 `petpet`、`money1` 两张图，也可上传 png/gif，供图片/随机图片模块使用
-
-### 手动添加、修改台词
-
-1. 先切换到目标角色，打开「自定义泡泡 → 当前角色台词」。
-2. 每行填写一句，勾选「启用角色台词」，点击「保存角色台词」。
-3. 编辑要使用这些台词的「随机语句」模块，将「语句来源」改为「当前角色」，保存模块并保存泡泡配置。旧模块默认是全局来源，这一步必须手动设置。
-4. 修改时重新打开同一角色的台词窗口，编辑文本行、追加新行或删除整行，再点击「保存角色台词」。每角色最多 500 句，每句最多 200 个 Unicode 字符。
-
-原有语句在「随机语句」模块的列表中编辑：用「+ 添加语句」新增，直接改句子输入框，或点击「✕」删除，最后保存模块及泡泡配置。角色台词有效时两种来源每句都按权重 1 抽取；全局来源或回退时沿用列表中的原权重。
-
-### 自定义 API（多厂商余额 / 额度）
-
-除内置的 DeepSeek 余额外，可在「小鲸鱼记账 → 模型」里添加任意厂商；每个模型独立配置余额预警 / 今日预算 / 额度：
-
-- 🧩 **厂商模板（34 个，选完自动带好凭据名 / 币种 / 接口 / 字段路径 / 事件匹配 / 探活地址）**：
-  - **可直接查到余额或额度**：DeepSeek（内置）、OpenRouter、Kimi / Moonshot（CN / 国际）、阶跃星辰 StepFun、Novita、智谱 GLM Coding Plan（国内 / 国际 z.ai）、Kimi Coding、MiniMax Coding（国内 / 国际）、**OpenCode Go（订阅，5h / 周 / 月三窗口）**、OpenAI 兼容中转站（OneAPI / New API）
-  - **官方没有「用 API key 查余额」的接口**（下拉里标注「（无余额接口）」，选完会用 `probeUrl` 探活验证 key，余额显示「—」，今日已用按会话事件估算）：硅基流动（CN / EN）、火山方舟 Ark、OpenAI、Anthropic Claude、Google Gemini、xAI Grok、Groq、Mistral AI、Together AI、Fireworks AI、DeepInfra、Cerebras、阿里云百炼（通义千问）、百度千帆（文心）、腾讯混元、讯飞星火、魔搭 ModelScope、本地模型（Ollama / LM Studio）
-  - **全手填**：自定义 HTTP（URL 与字段路径自己写）、Codex（本地会话，无需接口）
-- 🔑 **密钥不落配置**：密钥写入 DSH 官方凭据服务，配置文件里只存**凭据名**（如 `OPENROUTER_API_KEY`）；删除模型会连带清理该模型的额度模块与设置
-- 💰 **余额**：按模板的接口与 JSON 字段路径读取（支持 `a.b[0].c` 与 `scale` 乘数）；点「测试连通性」可先验证 key
-- 📉 **今日已用**：有余额接口时记录观测到的**下降额**（当天首次观测为统计起点，充值等增加额不会冲掉消费），无余额接口的厂商显示本机会话**估算**
-- 🎯 **额度（订阅 / 资源包）**：填总量即可，已用**按 DSH 会话 token 自动累计**（口径 `input + cacheRead + output`，推理 token 已含在 output 内，跨天保留），也可切换手动填写；支持「不重置 / 每日 / 每月」
-- 🧾 **订阅额度接口（`kind:'quota'` 模板）**：直接读厂商官方接口的「窗口已用% + 重置时间」，与上面按会话统计的额度互补。**支持一个接口返回多个窗口**（目前 OpenCode Go 为 5h / 周 / 月三窗口），逐窗口展示已用百分比与各自的紧凑重置倒计时；模板用 `quota.json.windows` 描述各窗口的字段路径
-- 💱 **单价（可选）**：位置在「密钥 / 接口」面板 → 展开「接口与字段（高级）」→「单价（可选）」。每个模型可自填单价 —— **缓存命中 / 未命中输入 / 输出**，单位是「币种 / 百万 token」；币种支持人民币（CNY）与美元（USD），**选美元时必须填汇率（元/USD）**；记账与账本**统一按人民币结算**（美元单价会按汇率折算）；单价**不分峰谷**（两个时段同价）。留空则沿用内置价目表（DeepSeek flash / pro）。注意：**内置 DeepSeek 不支持自定义单价**（始终用内置峰谷价）；额度单位选「金额（元）」时，已用**只能手动填写**
-- 🫧 **泡泡模块**：每个模型自动获得「余额·<模型名>」与「额度·<模型名>」两个模块，占位符 `{balance}`、`{today}`、`{quota}`、`{quota_used}`、`{quota_left}`、`{quota_total}`、`{quota_reset}`
-
-> 说明：并非所有厂商都提供「用 API key 查余额」的接口。**硅基流动**的余额接口已被官方下线（[2026-08-11 更新公告](https://api-docs.siliconflow.cn/docs/release-notes/overview)：`/user/info` 自 **2026-08-14** 起停止服务，「后续将适时提供替代 API」，截至发版仍未见替代接口），**火山方舟**的余额 / 用量与**阿里云百炼 / 百度千帆 / 腾讯混元**一样属于各家云平台 AK/SK 签名的 OpenAPI，**OpenAI / Anthropic / Gemini / xAI / Groq / Mistral / Together / Fireworks / DeepInfra / Cerebras** 则根本没有公开的余额查询接口 —— 这些模板统一是「无余额接口 + 探活验证 key」，今日已用按会话事件估算。厂商的**订阅额度**接口（智谱 / Kimi Coding / MiniMax Coding / OpenCode Go）只对订阅套餐账号有效：Token 资源包账号调用智谱接口会返回「当前用户不存在coding plan」，这种情况请用上面的「额度（订阅 / 资源包）」自动统计。
->
-> 模板只提供**默认值**：选完模板后可以随意改写接口地址与字段路径；留空的字段会**继续沿用模板默认值**（不会因为留空而失效）。
-
-### Codex 模式（本地会话统计）
-
-> ℹ️ **先分清楚**：这一节说的是本插件**读取本机 Codex 会话日志**的能力（属于 `main`，就是把 Codex 当数据源），
-> 与**「Codex 版小鲸鱼」挂件**（跟随 Codex 窗口的那个端口）是两回事 —— 后者**已迁出本仓库**，见「两条分支怎么选」里的「Codex 版迁移公告」。
+| 想先试试什么 | 从这里开始 |
+| --- | --- |
+| 区分不同账户的花费，查看订阅还剩多少额度 | [小鲸鱼记账](#accounts) |
+| 把用量和金额排在同一行 | [分栏泡泡](#bubbles) |
+| 只在提问、授权或任务结束时提醒 | [提示与音效](#notifications) |
+| 换上自己的角色，调整泡泡位置和按压手感 | [角色与表情](#roles) |
+| 把小鲸鱼带到桌面，让她跟着音乐踩点 | [桌面模式与律动](#mods) |
 
-> ⚠️ **限制**：Codex 支持目前只是**部分接口适配**，本挂件**不能安装到 Codex 里**（它是 DSH Web 插件，Codex 仅作为数据来源被读取）；订阅窗口没有真实订阅样本可验证，遇异常欢迎反馈。
+<a id="install"></a>
 
-挂件可以直接读本机 Codex 的会话日志统计 token 用量 —— 因此**不限于 DSH 内部**，你在 Codex CLI / 桌面版里跑的消耗也能看到。
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/install-dark.png"><img src="docs/readme/install-light.png" alt="快速开始" width="1200"></picture></h2>
 
-- 📂 **数据来源**：`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`（含 `archived_sessions/`），明文 JSONL；只读本机文件、**不联网、不需要密钥**，也不会写入 `~/.codex`
-- 📈 **统计口径**：优先用日志里累计量（`total_token_usage`）的**差值**累加，天然避免同一轮多条记录被重复计数；模型归属由 `turn_context.payload.model` 判定；按天 + 模型聚合，带增量缓存（`$DSH_HOME/.dshw-codex.json`，只存聚合与文件偏移）
-- 🖥️ **显示**：模型列表显示 `Codex 今日 x · 近7天 y tokens`；模型子菜单显示今日 / 本月 / 累计 / 近7天与会话文件数；「测试」按钮直接返回本地统计
-- 🎯 **额度**：该模型的「额度」里，已用来源可选 **Codex 本地会话 token**（不重置＝累计−基准、每日＝今日、每月＝本月），复用同一套展示与泡泡模块
-- 🪟 **订阅窗口（5h / 周）**：日志里的 `rate_limits` 带窗口快照，有 ChatGPT 订阅时子菜单自动追加 `5h 已用 x% · 2小时30分后重置 | 周 已用 y% · 3天后重置`（字段名已做容错；API-key 计费或无订阅时该行不显示）
+在 DSH 的插件页搜索 `dsh-whale-widget`。如果使用 DSH 命令行，按自己的使用环境选一条安装命令。
 
-## 目录结构
+| 使用环境 | 安装命令 |
+| --- | --- |
+| 浏览器里的 DSH | `dsh plugin --profile web add dsh-whale-widget` |
+| DSH 桌面客户端 | `dsh plugin --profile desktop add dsh-whale-widget` |
 
-```text
-dsh-whale-widget/
-├── package.json              # DSH bundle 插件元数据（dsh.bundle.patch 指向 cordis.patch.yml；顶层 icon 指向 icon.png）
-├── icon.png                  # 插件列表图标（256×256 PNG，含透明；宿主读成 data URL 塞进 meta.icon，必须是正方形）
-├── ROLE-LINES.md             # 角色台词的配置、接口与兼容行为
-├── README.md                 # 本文件
-├── cordis.patch.yml          # 插件挂载声明
-├── lib/
-│   ├── index.js              # 宿主侧插件本体（路由 + 记账 + 音效/图片/角色服务）
-│   ├── accounting.mjs        # 记账内核（定点金额运算 + 余额观测/校正账本）
-│   └── role-lines.mjs        # 角色台词校验与原子存储
-├── assets/
-│   ├── whale-widget.js       # 前端挂件本体（由宿主按 mtime 热读取）
-│   ├── DSH2.png              # README 顶部展示图
-│   ├── DSniang1.png          # 小鲸鱼本体（cut-out，气泡由代码绘制）
-│   ├── DSniang02.png         # 备用整图（兼容旧版手动安装路径）
-│   ├── rua.gif               # 随机台词/撒娇动图（可选）
-│   ├── Ya1.mp3 / Ya2.mp3     # 预置音效「小黄鸭」按压 / 松开
-│   ├── D1.mp3 / D2.mp3       # 预置音效「音效1」按压 / 松开
-│   ├── minecraft-exp-orb.wav # 任务结束音内置默认音效（Minecraft·经验球）
-│   ├── task-end-a.wav        # 任务结束音内置预设（A）
-│   ├── bubble-petpet.gif     # 内置泡泡图：petpet
-│   └── bubble-money1.gif     # 内置泡泡图：money1（余额预警默认内容的配图）
-├── tools/
-│   ├── role-lines-backend-test.mjs  # 角色台词接口与存储回归
-│   └── role-lines-frontend-test.mjs # 角色切换与随机抽取回归
-└── whale-widget-prompt.md    # 完整规格/维护提示词（面向二次开发）
-```
+桌面客户端请先启动一次，让 DSH 创建桌面配置。安装后重新打开对应的 DSH，初次使用会见到穿冬装的小鲸鱼。
 
-运行时数据（都放在 `$DSH_HOME`，默认 `~/.dsh`；用环境变量 `DSH_HOME` 可以改到别处）：
+- **点一下**，查看 DeepSeek 余额、今日已用和峰谷时段倒计时。默认 5 秒后收起。
+- **再点一下**，从随机池里抽一条语句或图片。每次点击的内容和停留时间都可以改。
+- **按住拖动**，把小鲸鱼放到顺手的位置。想让她靠近边缘时换个朝向，可以打开「吸附与翻转」。
+- **点角色旁的按钮**，打开挂件菜单。即使隐藏了按钮，电脑上也可以右键点击角色，触屏上可以长按。
 
-| 文件 / 目录 | 用途 |
-|---|---|
-| `.dshw-size.json` | 挂件外观与开关（缩放、音量、音效组、峰值样式、吸附相关等） |
-| `.dshw-usage.json` | 记账账本 + 按日余额观测/校正摘要 + 用量设置（任务结束音、余额预警、今日预算、每轮消耗提示内容，以及 **`events`**：按压 / 每轮消耗 / 提问 / 授权四个事件的音效选择、独立音量、冒泡配置；**每轮消耗的自动关闭秒数存在 `.dshw-size.json` 的 `turnCostCloseMs`**） |
-| `.dshw-usage.json.before-recharge-fix.bak` | 旧格式账本备份（0.3.1 首次写入旧账本前自动创建；已存在则不覆盖） |
-| `.dshw-turn.json` | 每轮消耗的 seq（避免热重载后前端把新轮次当旧轮次） |
-| `.dshw-bubble.json` | 自定义泡泡配置（点击序列 + 模块库 + 点按角色推进队列开关） |
-| `.dshw-role-lines.json` | 角色台词池与全局启用开关；默认关闭、空表，保存后创建 |
-| `.dshw-api.json` | 自定义 API 模型注册表（厂商 / 凭据名 / 接口字段 / 自定义单价 / 额度与用量累计；**不含密钥**） |
-| `.dshw-usage-archive.json` | 账本归档（超过保留期的逐轮明细与逐日汇总；明细 90 天/2 万条、逐日 365 天） |
-| `.dshw-codex.json` | Codex 本地会话统计缓存（按天/模型聚合 + 文件偏移；**不含任何凭据**） |
-| `whale-roles/` | 自定义角色图 + `roles.json` 索引 |
-| `whale-audio/` | 音频片段 `<id>.wav` + `audio.json` 索引（音效组/片段） |
-| `whale-bubble-imgs/` | 泡泡图库图片 + `bubble-imgs.json` 索引 |
+> 从 0.4.x 升级到 0.5.0，建议先备份 DSH 数据目录。旧 Web 配置目录里的迁移范围仅含用量记录及其归档，角色、泡泡和其他偏好可能需要重新设置。已经有新账本时，插件不会直接拼接两份来源不同的记录。
 
-## 安装
+<a id="accounts"></a>
 
-### 官方桌面端（Electron 客户端）请先看这一节 ⚠️
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/accounts-dark.png"><img src="docs/readme/accounts-light.png" alt="小鲸鱼记账" width="1200"></picture></h2>
 
-**桌面端读的不是 `web` profile。** 官方桌面客户端用的是 **`desktop` profile**（`%USERPROFILE%\.dsh\profiles\desktop`），而 `dsh plugin` 命令行**按设计拒绝**碰它：
+打开主菜单底部的 **小鲸鱼记账**，可以查看每一天的用量，再展开「每日与逐条明细」核对某一轮对话。
 
-```
-error: profile "desktop" is managed exclusively by the Electron application
-```
+| 你用的是什么 | 在哪里设置 | 可以看到什么 |
+| --- | --- | --- |
+| DeepSeek | 打开内置账户的设置，检查余额是否能刷新 | 账户余额、今日已用、余额预警 |
+| 另一把 DeepSeek 密钥 | 「新增模型」选 DeepSeek，给账户和凭据分别取名 | 两个账户分开查看，按事件匹配规则归账 |
+| 按周期重置额度的订阅 | 选择对应厂商模板，在模型设置里开启额度显示 | 接口提供的用量比例、进度条和重置时间 |
+| 本地模型 | 「新增模型」选「本地模型」，填写 DSH 中使用的模型 ID 和参考单价 | 余额显示为 ∞，按参考价格估算「今日已省」 |
+| 自建网关 | 选择「自定义 HTTP」，填写查询地址和响应字段 | 按接口返回值显示余额或用量 |
 
-所以下面「方式 A~D」里的 `--profile web` 命令**对桌面端不适用** —— 按它装完，插件落在 `web` profile 里，而桌面窗口读的是 `desktop` profile，一个字也读不到。表现就是「右下角什么都没有（连 ☰ 也没有）、控制台也不报错」。
+**同一个厂商有多个账户时**，先给每个账户取一个能认出来的名称，再检查「事件匹配」。保存后发起一轮短对话，到明细里确认记到了预期的账户。点击表单左边的字段名就能固定查看说明。
 
-**桌面端的正确装法：明确使用当前宿主内置的 `plugin_manager`。**
+**看账时注意区分数据来源。** 余额来自账户查询，Token 用量来自 DSH 记录的事件。使用同一把密钥的其他应用也可能消耗余额。按单价估算的花费和本地模型的节省金额仅供参考，实际扣款以厂商账单为准。
 
-在桌面客户端的会话里可直接说：
+<a id="bubbles"></a>
 
-> 请使用当前桌面端内置的 `plugin_manager` 安装 `dsh-whale-widget`。先核对当前 profile 和是否已有同名插件；已有安装时先报告来源与版本。按该工具支持的操作完成后，告诉我安装结果及是否需要重启。
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bubbles-dark.png"><img src="docs/readme/bubbles-light.png" alt="自定义泡泡" width="1200"></picture></h2>
 
-`plugin_manager` 的作用域是当前 profile（桌面端为 `desktop`），由宿主使用其自带的包管理器完成安装与挂载登记。需要固定版本时，将安装规格改成 `dsh-whale-widget@<目标版本>`。这条说明用于减少安装前后的无关探索（#194）；不需要自行构造认证 cookie、调用底层 RPC 或改写宿主管理的 profile 文件。工具不可用或操作不受支持时，先说明缺少哪项宿主能力，不绕过桌面端限制改用 `--profile web`。
+### 点角色时显示什么
 
-**首次安装与升级的生效方式**（#162）：
+进入 **按压泡泡设置**。列表从上到下对应第几次点击，拖动可以调整顺序。选中一项后，把模块拖进「泡泡内容预览」，再点模块里的编辑按钮调整字体、颜色或内容。
 
-- **首次安装**：工具可能返回 `"application":"applied"`，但这不保证当前窗口已显示挂件。若装完没有出现，完全退出客户端（含系统托盘）后重新打开，再按下方两条自检排查。
-- **升级已有安装**：先核对已安装的来源、实际版本和目标版本，优先通过内置工具支持的更新/升级操作沿用同一来源；不要为了更新无故在 npm、GitHub 和本地目录之间切换。返回 `"restart-required"` 时完全退出并重开，随后重新核对实际版本。
-- **旧宿主没有更新入口**：例如 #162 报告的桌面端 `0.1.7-rc.2`，页面没有升级入口，重新“添加”带版本的同名包也可能只返回“已安装”。先检查该宿主内置工具是否支持同来源更新；若工具也不支持，保留当前安装，按宿主支持的升级方案处理。只有明确需要卸载再安装或迁移来源时，才先保留原来源、精确版本和用户数据的恢复办法；不要把卸载、删除依赖目录/锁文件当作通用更新步骤。
+想把今日用量和花费放在同一个泡泡里，可以这样设置分栏。
 
-命令行侧的 `dsh web` 使用自己的 `web` profile：更新后重启宿主，再在浏览器按 `Ctrl+F5`。
+1. 准备两条点击内容。一条放「token以及用量」，范围选「今日」，另一条放「今日已用」。
+2. 把其中一条拖到另一条的左边缘或右边缘，松手后两条内容就会并排显示。
+3. 点开合并后的泡泡，切换「左侧」和「右侧」分别编辑。拖动预览里的分隔线分配宽度，双击分隔线恢复均分。
+4. 设置整个泡泡的自动关闭时间，保存。想加第三栏，再拖入一条内容即可。
 
-**装完怎么自检**（两条分别对应宿主半区与客户端半区）：
+<details>
+<summary><strong>再试试随机图文和订阅进度条</strong></summary>
 
-- **宿主半区**：`%USERPROFILE%\.dsh\.dshw-turn.json` 存在，且 `seq` 随对话递增；
-- **客户端半区**：桌面端 `%APPDATA%\@deepseek-ai\dsh-desktop\Local Storage\leveldb` 里出现 `dshw-pos` / `dshw-last-seq` —— 这两个键**只有挂件前端**会写。
+- **随机语句/图片**　使用全局语句时，权重越大，抽到的机会越高。点虚线加号插入文本、图片或换行，一条里可以混排，也可以拖动排序。打开逐条表情后，还能给不同台词配上不同表情。
+- **额度订阅**　先选择模型，再选接口支持的额度周期和显示方式。把进度条放在文字旁边，它会使用这一行剩下的宽度。
+- **token以及用量**　可在本轮、今日、累计之间切换。点击内容旁的问号，按当前范围选择占位符，自己决定显示总量还是输入、输出等明细。
 
-桌面端界面里看不到插件版本号时，可以看 `%USERPROFILE%\.dsh\profiles\desktop\package.json` 的 `dsh.profile.bundles` 和同目录的 `pnpm-lock.yaml`。
+</details>
 
-> 下面方式 A~D 都是 **Web（`dsh web`）** 的安装方式。
+### 让台词跟着角色切换
 
-### 方式 A：已有本插件的完整资源包（本地目录 / 压缩包）（推荐）
-
-适用于别人直接发给你一个 zip，或你手上已有一份解压好的插件目录（目录里应有 `package.json`、`cordis.patch.yml`、`lib/`、`assets/`、`README.md`）。
-
-```powershell
-# 1) 若是 zip：先解压到一个固定、以后不会移动或删除的目录（不要放临时目录/下载目录）
-#    例：D:\Plugins\dsh-whale-widget
-#    要安装的是「包含 package.json 的那一层」，不要多套一层同名目录
-
-# 2) 确认关键文件都在（缺 assets/ 会导致没图、没声）
-Test-Path "D:\Plugins\dsh-whale-widget\package.json",
-          "D:\Plugins\dsh-whale-widget\lib\index.js",
-          "D:\Plugins\dsh-whale-widget\assets\whale-widget.js"
-
-# 3) 如果之前从 GitHub / npm 装过同名插件，先卸载避免版本冲突
-dsh plugin --profile web remove dsh-whale-widget
-
-# 4) 用绝对路径安装（路径含空格要加引号）
-dsh plugin --profile web add link:D:\Plugins\dsh-whale-widget
-```
-
-说明：
-
-- `link:` 是**软链安装**：源目录里的文件改了立即生效；但安装后**不能移动/重命名该目录**，移动了要重新 add 一次
-- 想改用拷贝安装：`dsh plugin --profile web add file:D:\Plugins\dsh-whale-widget`（此后源目录再改不会同步，需重新 add）
-- 资源包自带 `assets/minecraft-exp-orb.wav`、`assets/task-end-a.wav` 等内置资源；**删掉 assets 里的文件会让对应功能静默降级**（无图/无声）
-- 装完同样要重启 `dsh web`，再 F5 刷新浏览器
-
-### 方式 B：直接从 GitHub 安装
-
-无需本地克隆，一条命令安装：
-
-```powershell
-dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget
-```
-
-说明：
-
-- 装完后插件会出现在 DSH 的**插件管理页面**里，之后可以直接在页面里更新，无需再手动执行命令
-- 网络环境需要代理时，先设置代理环境变量再执行：
-  ```powershell
-  $env:http_proxy="http://<ip>:<port>"; $env:https_proxy="http://<ip>:<port>"; $env:all_proxy="socks5://<ip>:<port>"; dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget
-  ```
-- 安装完成后重启 `dsh web`，再 F5 刷新浏览器
-
-### 方式 C：本地安装（从当前仓库）
-
-在**仓库根目录**（`package.json` 所在目录）执行：
-
-```powershell
-dsh plugin --profile web add link:.
-```
-
-说明：
-
-- `dsh plugin` 会把参数转发给 pnpm，并在成功后自动把 `dsh-whale-widget` 加入 `dsh.profile.bundles`
-- **`link:.` 表示链接当前目录**（仓库根目录本身就是插件包）。如果仓库在别处，用绝对路径：
-  ```powershell
-  dsh plugin --profile web add link:D:\你的路径\DeepSeek-Balance-Whale-Widget
-  ```
-- ⚠️ 不要用 `link:.\dsh-whale-widget`——仓库里**没有** `dsh-whale-widget/` 子目录，这样会安装成普通依赖而非插件
-- 安装完成后重启 `dsh web`，再 F5 刷新浏览器
-- **移动了源码目录**后必须重新执行一次 `add link:<新路径>`；若提示冲突，先 `dsh plugin --profile web remove dsh-whale-widget` 再 add
-
-### 方式 D：发布到 npm 后安装
-
-```powershell
-dsh plugin --profile web add dsh-whale-widget
-```
-
-### 给 AI 的安装说明（Web 使用；桌面端使用上面的 `plugin_manager` 提示）
-
-```
-请帮我安装插件 dsh-whale-widget。可能的来源有两种：GitHub 仓库
-MeteorNOX/DeepSeek-Balance-Whale-Widget，或者我本地已经有这个插件的「完整资源包」。
-
-先确认运行形态：如果当前是官方桌面客户端，请使用宿主内置 plugin_manager，
-不要执行下面的 Web 命令，也不要自行构造认证/RPC或修改 desktop profile。
-
-以下步骤仅用于 dsh web：
-1. 确认 DSH 安装器使用的 pnpm 可用；若提示找不到 pnpm，先报告安装器所用路径和版本，
-   按该 DSH 版本的安装说明处理，不直接假定需要全局安装或重装插件。
-2. 在 Web profile 安装（按我实际拿到的来源任选一种）：
-
-   【来源一：从 GitHub 安装】
-     dsh plugin --profile web add github:MeteorNOX/DeepSeek-Balance-Whale-Widget
-   或从本地 git 仓库链接安装：
-     dsh plugin --profile web add link:<仓库绝对路径>
-   （注意：仓库根目录就是插件包，不要写成 link:.\dsh-whale-widget 这种带子目录的路径）
-
-   【来源二：我本地已有完整资源包（zip 或已解压目录）】
-   先确认「完整资源包」长什么样：一个目录，里面应当有
-     package.json、cordis.patch.yml、lib/index.js、
-     assets/（含 whale-widget.js、DSniang1.png、Ya1.mp3、minecraft-exp-orb.wav、task-end-a.wav 等）、README.md
-   然后按下面做：
-   a) 如果给我的是 zip：先解压到一个**固定、以后不会移动或删除**的目录，例如
-        D:\Plugins\dsh-whale-widget
-      不要解压到临时目录/下载目录/会被清理的位置；也不要多套一层——
-      要安装的是**包含 package.json 的那一层**，不是外面那个同名压缩包目录
-   b) 检查文件完整性（任意一条 False 就先告诉我，不要继续装）：
-        Test-Path "<资源包目录>\package.json"
-        Test-Path "<资源包目录>\lib\index.js"
-        Test-Path "<资源包目录>\assets\whale-widget.js"
-      并确认 package.json 里 name 是 dsh-whale-widget、带 dsh.bundle.patch 字段
-   c) 如果之前从 GitHub / npm 装过同名插件，先卸载避免版本冲突：
-        dsh plugin --profile web remove dsh-whale-widget
-   d) 用**绝对路径**安装（路径含空格要加引号）：
-        dsh plugin --profile web add link:<资源包目录>
-      link: 是软链安装：源目录改了立即生效，但安装后不能移动/重命名该目录；
-      移动后必须重新执行一次 add。若想按拷贝安装可用：
-        dsh plugin --profile web add file:<资源包目录>
-      （file: 以后源目录改动不会同步，需要重新 add）
-
-3. 如果报 pnpm 阻止构建脚本（allowBuilds 相关），先确认被阻止的是哪个包。
-   本插件没有安装/编译脚本；不要因此放行所有依赖的构建脚本，按具体报错处理。
-4. 重启 dsh web，然后 F5 刷新浏览器
-
-安装后验证：
-- dsh --profile web --dump-config 应该能看到 dsh-whale-widget 在 bundles 里
-- curl http://127.0.0.1:3080/dsh-whale/balance.json 应返回 200 JSON（含 totalBalance）
-- curl http://127.0.0.1:3080/dsh-whale/widget.js 应返回 200 JS
-- curl "http://127.0.0.1:3080/dsh-whale/audio-fragment.wav?id=exp_orb" 应返回 200 audio/wav
-- curl "http://127.0.0.1:3080/dsh-whale/audio-fragment.wav?id=end_a" 也应返回 200 audio/wav
-  （用来确认资源包里的内置音效已随包就位；若是 404 说明 assets/ 不完整）
-
-另外请检查 DSH 凭据里是否配置了 DEEPSEEK_API_KEY（没有就提示用户配置；如果用户是用 DSH 账号登录的，较新 DSH 上不配 key 也能取余额，**别把"没 key"当成故障**）。
-```
-
-## 凭据（安装后必读）
-
-**余额有两种取数方式（API key 优先，两者互不干扰）：**
-
-- **`DEEPSEEK_API_KEY`（推荐）**：DeepSeek API 密钥，用于拉取余额（`GET https://api.deepseek.com/user/balance`）。在 DSH 凭据服务里配置（凭据管理界面 / `.dsh/.credentials.yaml`）。
-- **DSH 账号登录态（可选，**不需要** API key）**：如果你是通过 DSH 的「设置 → 账号与余额」**登录 DeepSeek 账号**的，插件会在**没有 API key 时自动**改用 DSH 自己的账号服务取余额（充值钱包 + 赠金钱包，两者相加作为记账基准）。token、平台请求头与失效清理都由 DSH 负责，**插件不接触你的账号令牌**。
-  - 需要**较新的 DSH**（如桌面端 `0.1.7-rc.2`）才有这个服务；老版本、未登录、或账号没有余额钱包时，会回到下面的「未配置」提示。
-  - 账号态与 API key 态的**账本是分开的**（按账号标识区分）：从 API key 换成账号登录后，"今日已用"会从新的观测重新起算。
-
-> **不需要** `DEEPSEEK_PLATFORM_TOKEN`。早期版本的"实时·令牌"模式已下线，今日已用统一由**小鲸鱼记账**（余额差 + 会话事件）计算，零令牌开箱即用。
-
-### 安全边界（0.3.15 起，**请务必一读**）
-
-插件会把凭据交给谁、以及谁能改这件事的规则：
-
-1. **凭据只会发往"该厂商内置模板里写死的端点"**。
-   自定义模型里如果填了一个**不在该厂商模板内**的接口地址（或者模板地址里用 `{base}` 指向你自己填的地址），插件**默认不会把凭据发过去**，而是返回一条明确提示。
-   - 自建网关（New API / 自托管 / Ollama 等）确实需要自定义地址：请**在这台机器本机**打开插件面板，对该模型勾选「**允许把凭据发送到自定义地址**」。这是按模型保存的一个显式标志。
-2. **配置与凭据的改动只能来自本机（回环地址）**。
-   所有写请求（保存模型、写/删凭据、改外观设置等）如果来源不是 `127.0.0.1` / `localhost` / `[::1]`，一律 `403`。
-   - 为什么：任意持有 DSH Web 会话的人如果能写模型配置，就等于能决定"凭据被发往哪里" —— 那会把你的 API key 直接送到对方服务器上。**只读接口不受影响**（局域网里照常能看挂件）。
-   - 需要远端管理？用环境变量显式声明：`DSHW_ADMIN_HOSTS=192.0.2.10:3080,myhost.lan`（逗号分隔，可带端口；默认空）。
-3. 接口地址不允许携带用户名/密码（`https://user:pass@host/`），凭据名只允许字母、数字与下划线。
-
-添加自定义模型时，还会按需用到各自厂商的凭据名（都可不配，用到哪个配哪个）：
-
-| 凭据名 | 用途 |
-|---|---|
-| `OPENROUTER_API_KEY` | OpenRouter 余额（`/api/v1/credits`） |
-| `MOONSHOT_API_KEY` | Kimi / Moonshot 大陆站余额（人民币） |
-| `MOONSHOT_INTL_API_KEY` | Kimi / Moonshot 国际站余额（美元，独立账号体系） |
-| `SILICONFLOW_API_KEY` | 硅基流动 `/v1/models` 探活 |
-| `ARK_API_KEY` | 火山方舟 `/api/v3/models` 探活 |
-| `ZHIPU_API_KEY` | 智谱（订阅额度接口 / Coding 端点） |
-| `OPENCODE_GO_API_KEY` | OpenCode Go 订阅额度（`opencode.ai/zen/go/v1/usage`，鉴权为 `Authorization: Bearer <key>`） |
-| `CUSTOM_API_KEY` | 自定义 HTTP / OpenAI 兼容中转站 |
-
-> ⚠️ 自定义模型面板里的「凭据名」决定密钥写进哪个 ref。换厂商时请确认这一栏跟着模板变了，否则新密钥会写进上一家厂商的凭据名里（覆盖掉原来的 key）。v679 起新增模型会自动跟随模板。
-
-## 卸载
-
-```powershell
-dsh plugin --profile web remove dsh-whale-widget
-```
-
-## 从旧手动安装升级
-
-如果你之前按旧方式手动安装过（复制 `whale-balance.mjs` + 改 `cordis.patch.yml`），先清理：
-
-```powershell
-$web = "$env:USERPROFILE\.dsh\profiles\web"
-
-Remove-Item "$web\whale-balance.mjs" -ErrorAction SilentlyContinue
-Remove-Item "$web\whale-balance.cjs" -ErrorAction SilentlyContinue
-Remove-Item "$web\DSniang1.png" -ErrorAction SilentlyContinue
-Remove-Item "$web\DSniang02.png" -ErrorAction SilentlyContinue
-```
-
-然后编辑 `$web\cordis.patch.yml`，删除这段旧补丁：
-
-```yaml
-- insert:
-    - id: whale-balance-widget
-      name: ./whale-balance.mjs?v=1
-```
-
-如果里面只有这段，直接改成：
-
-```yaml
-[]
-```
-
-清理后再执行上面的安装命令。
-
-## 验证
-
-```powershell
-dsh --profile web --dump-config | Select-String -Pattern "whale"
-
-curl http://127.0.0.1:3080/dsh-whale/balance.json
-curl http://127.0.0.1:3080/dsh-whale/size.json
-curl http://127.0.0.1:3080/dsh-whale/widget.js
-curl http://127.0.0.1:3080/dsh-whale/image.png
-curl http://127.0.0.1:3080/dsh-whale/audio.json
-```
-
-- `/dsh-whale/balance.json` → 200 JSON，含 `{ok:true, totalBalance, currency, todayUsage}`
-- `/dsh-whale/size.json` → GET 返回配置；PUT 写入
-- `/dsh-whale/widget.js` → 200 JS（前端挂件本体）
-- `/dsh-whale/image.png` → 200 `image/png`
-- `/dsh-whale/audio.json` → 200，含 `groups` / `fragments`（其中内置片段 `exp_orb` = Minecraft·经验球、`end_a` = A）
-- `/dsh-whale/audio-fragment.wav?id=exp_orb` → 200 `audio/wav`（内置任务结束音；无需用户导入）
-- `/dsh-whale/audio-fragment.wav?id=end_a` → 200 `audio/wav`（内置任务结束音 A）
-- `/dsh-whale/wait.json` → 200 JSON，含 `{ok:true, pending}`；`pending` 为当前挂起的「提问 / 授权」（`{kind:'question'|'approval', id, ts}`）或 `null` —— 这是「提问提示 / 授权提示」音效与常驻气泡的数据源（默认每秒轮询一次）
-- `/dsh-whale/about.json` → 200 JSON：菜单底部版号那行点开后的「关于 / 自检」面板数据源（版本、通道、文件路径与时间、数据落点、记账/余额/Codex 状态；路径已脱敏，**点开才请求**）
-- `/dsh-whale/update-check.json` → 200 JSON：检查更新（`{ok, current, latest, hasUpdate, source}`）；**点了才联网**，镜像优先（npmmirror → jsdelivr → unpkg → npmjs）+ `npm view` 兜底，宿主侧 10 分钟缓存
-- 浏览器 F5 后右下角出现挂件
-
-> ⚠️ **关于上面这些 `curl`**：全部 **27 个** `/dsh-whale/*` 路由都已接入 **DSH 浏览器信任栅栏**（`connection.requestRejection`）。
-> 因此**不带会话凭据的裸 `curl` 会返回 401**（伪造 `Host` 头则是 403）—— 这是预期行为，不是接口坏了。
-> 想验证接口是否存活，看返回 **401/403** 即说明路由已注册且栅栏在工作；在浏览器里访问同一条路径（带会话）才是 200。
-> 另外**自 0.3.15 起，写请求（`POST`/`PUT`/`PATCH`/`DELETE`）还必须是本机来源**（Host 为 `127.0.0.1`/`localhost`/`[::1]`），否则 403 —— 详见上方「安全边界」。
-
-## 常见问题
-
-- **安装失败，只看到 `exit 1` / `pnpm failed`**：这些是汇总错误，不能据此认定插件代码有错，也不能直接归因网络。若明确出现“找不到 pnpm / 不是内部或外部命令”（#145），先检查宿主安装器使用的包管理器与启动环境；桌面端尤其要区分宿主自带工具和终端 PATH 中的工具。诊断时请提供：
-  - 操作系统/架构、DSH（含桌面壳）和市场版本，实际 profile（`web` 或 `desktop`），首次安装还是升级。
-  - 安装入口（内置工具、界面或命令行）、执行的安装规格/命令、来源（npm / GitHub / 本地目录）、已安装版本与目标版本；Node、pnpm、npm、git 版本能确定的就写，不能确定的标为未知。
-  - 本次操作的错误码和**最早的底层报错及少量上下文**。优先在本机检查错误信息指向的 `.plugin-manager/logs/operation-*/pnpm.log`，再对照 `hub.log`；同时说明是否使用代理/镜像、失败请求的目标域名和状态码。`ERR_PNPM_ADDING_TO_ROOT`、`Invalid time value`、`Failed to fetch` 应分别定位，不按同一原因处理。
-  - **公开前先脱敏**：删除 API key、token、cookie、认证头、含凭据的 URL、个人目录用户名及无关会话内容；只保留定位所需的片段，不原样上传完整日志、凭据文件或整个 profile。没有足够证据时先保留当前安装和数据，不批量删除 `node_modules`、锁文件或修改全局 registry。相关issue由报告者验证效果后决定是否关闭。
-- **挂件不出现**：
-  - **Web（`dsh web`）**：确认安装命令成功；`dsh --profile web --dump-config` 里能看到 `dsh-whale-widget`；重启 `dsh web` 后 F5。
-  - **官方桌面端**：先确认装对了 profile —— 桌面端读的是 **`desktop` profile**，**不能**用 `--profile web`（而 `--profile desktop` 会被 CLI 拒绝，这是设计如此）。正确入口见上面「**官方桌面端（Electron 客户端）请先看这一节**」，并用那里的**两条自检**判断是「没装到位」还是「装了但没渲染」。**新装也建议重开一次客户端**（issue #162：热生效不一定够）。
-- **本插件所有接口（`/dsh-whale/*`）的访问校验**：默认只接受**回环地址**（`127.0.0.1` / `localhost` / `[::1]`）的请求，并拒绝跨站标记（`Sec-Fetch-Site: cross-site`）与 Origin 和 Host 不同源的请求 —— 这是防「恶意网页读写本机接口」的信任栅栏（issue #92 / #136）。如果你把 `dsh web` 放在**反向代理或局域网地址**后面，请用环境变量声明允许的 Host（逗号分隔，可带端口），否则会被 403：
-  ```bash
-  DSHW_TRUSTED_HOSTS=dsh.example.com,10.0.0.5:3080 dsh web
-  ```
-- **图片/音效不显示、没声音**：确认插件包内 `assets/` 完整（`DSniang1.png`、`*.mp3`、`minecraft-exp-orb.wav` 等）；缺失时相关功能静默降级。
-- **装了 IDM / 迅雷 / Free Download Manager / Motrix 等下载管理器时，每次打开 DSH 都弹"下载确认框"，目标 URL 是挂件的音效**（issue #158）：这些管理器的浏览器集成会把页面里的音效请求当成下载任务抢走。**推荐做法：把本机地址加入它的站点排除列表**（IDM：`选项 → 文件类型 / 站点排除`，把 `127.0.0.1` 与 `localhost` 加进去；其它管理器同理，关键词是"排除本机地址 / 不监控该站点"）。关掉挂件音效开关并不能消除弹窗 —— 音效元素在页面初始化时就会建立。
-- **提问 / 授权时不响、也没泡泡**：这两个事件**默认开着**（默认**只冒泡、不响**）。想听声音就去「菜单 → 音效与提示 → 全局设置」，**点一下「提问提示」/「授权提示」那一行**把它展开，勾上「提问提示音效 / 授权提示音」那一行左侧的 `[✓]`（不勾 = 静音、但照旧冒泡），再在下拉里选一个音效；不需要提示就把该区入口行左边的总开关 `[✓]` 取消。（入口行右侧的摘要会实时显示当前配置。）
-- **余额报「未配置 DEEPSEEK_API_KEY」**：去 DSH 凭据里配置 API key；**或者**用「设置 → 账号与余额」登录 DeepSeek 账号（较新 DSH 支持）—— 没配 key 时插件会自动走账号态，不需要去 platform 建 key。
-- **余额拿到了、但提示「账本不可用 / 已停止写入以保护原记录」**：账本文件（`.dshw-usage.json`）被外部改坏或结构异常，插件**拒绝覆盖**它以免丢数据。先把它备份改名让插件重建，再按需用「余额校正」补账。
-- **保存设置报 `403` / 在别的机器上改了配置不生效**：0.3.15 起**写操作只能在运行 DSH 的那台机器上、用 `127.0.0.1`（本机地址）打开界面进行**。从局域网或反向代理访问时，读没问题、写会被拒。需要远端管理就用 `DSHW_ADMIN_HOSTS` 显式授权那台机器（见「凭据 → 安全边界」）。
-- **提示「该地址不是 … 的内置端点，已拒绝把凭据发出去」**：这是 0.3.15 的安全策略 —— **自定义接口地址默认拿不到凭据**。确认那是你自己的网关（New API / 自托管等）后，在**本机**打开面板，对该模型勾选「允许把凭据发送到自定义地址」。
-- **今日已用显示 `--`**：先等一次成功的余额观测；统计从该观测时刻开始，起点之前的消费不在此区间内。
-- **今日已用与官网有差异**：先核对同一账户、同一币种与同一统计区间；若有充值或其它余额调整，用「小鲸鱼记账 → DeepSeek（内置）→ 设置 → 余额校正」填写实际到账金额。余额接口只返回余额快照、不提供充值流水，充值与消费发生在同一次刷新间隔时需要实际到账金额才能校正。
-- **充值后消费数字没变**：这是预期行为——充值不会增加消费；数字上方会出现「待核对余额调整」，提示你补充本统计区间的累计到账金额。
-- **每轮消耗不显示**：确认「音效与提示 → 全局设置」里「每轮消耗提示」那一行**左边的 `[✓]`** 是勾上的（入口行右侧摘要会直接显示 `已关闭` 或当前配置）；一轮对话要完整结束（`turn/end`）才结算。余额变化泡泡与消耗泡泡抢层时，提醒会退化为居中卡片。
-- **每轮消耗泡泡的内容**：「音效与提示 → 全局设置」→ **展开「每轮消耗提示」** → 「编辑提示内容」（模块化，金额用 `{cost}`）；同一区里能设自动关闭秒数、提示音量与任务结束音效。
-- **任务结束音没响**：该开关**默认开着**（默认音是内置 **`A`**，另有内置的 Minecraft·经验球可选）；到「音效与提示 → 全局设置」→ **展开「每轮消耗提示」**，确认「任务结束音」那行左侧的 `[✓]` 是勾上的（取消勾选 = 静音）。若自定义片段文件被删，会回退/静音。
-- **提示音量调了没用 / 到底听谁的**：把「每轮消耗提示」那一行展开，拖动它自己的「**提示音量**」滑块 ⇒ 该事件的音量**立刻由它说了算**（入口行摘要从 `跟随按压音量 N%` 变成 `N%`）。**没拖过**时它跟随①区「按压音效」的音量 —— 摘要里会写明，滑块也显示实际生效值。想让某类提示更轻就把自己的滑块调小；想整体轻就调①区。点「恢复默认」会把这几条都退回"跟随①区"。（0.3.17 之前这个滑块确实不生效，是本版修好的。）
-- **保存后设置没生效 / 保存到底成没成**：0.3.17 起保存失败**不再静默** —— 点「保存」若写入失败，会自动重试一次，仍失败则弹出 `⚠ 设置保存失败：<原因>`（例如数据目录只读、接口被拦）。看到这条提示说明**这次改动没有落盘**，请按原因处理后再保存一次。
-- **等待提问 / 授权的气泡关不掉**：**点一下那个气泡即可收起**（同一条挂起不会再自动弹回；你回答/批准后，或下一次新的提问/授权到来时照常提示）。想让**点角色（鲸鱼）也能收起**提示气泡，去「音效与提示 → 全局设置」面板最下面勾上「**点按角色关闭提示气泡**」（默认关）。两处说明都收在旁边的 `?` 圈圈里。
-- **换了 / 删了 API key 之后，更早的记账天变成「本地估算 ¥0.00」**：记账按**密钥指纹分本**（一把 key 一本账），换 key 等于换了一本 —— 数据**没丢**，都在 `.dshw-usage.json` 的 `accounting.books` 里。当前版本已让界面把历史本里的日期正常显示（标注「已观测消费 · 历史账户」），并在「小鲸鱼记账」面板顶部提示「检测到 N 个记账本」；**两个本不会被相加**（插件无法判断两次是不是同一个账户），但同一天的明细可以在该面板的「每日与逐条明细」里逐日查看。
-- **手机上拖不动鲸鱼**：本版本已用触摸事件接管拖拽，请硬刷新页面拿到最新 `whale-widget.js`；仍不行请反馈浏览器型号。
-- **隐藏了菜单按钮怎么进菜单**：电脑端右键鲸鱼，手机端长按鲸鱼约 1.5 秒。
-- **改了前端代码不生效**：前端 `assets/whale-widget.js` 由宿主按 mtime 热读取，**硬刷新**（Ctrl+F5）即可；改了宿主 `lib/index.js` 必须**重启 `dsh web`**。
-- **模型名看不懂**：账本记录的是 API 模型 id；`deepseek-flash` 即 DeepSeek-V4.1-Flash，旧名 `deepseek-v4-flash` / `-vision-exp` 现在也由同一颗 V4.1-Flash 提供并按 Flash 计价（面板里已加标注）。
-
-## 定价表
-
-金额按 **CNY / 百万 tokens** 计，`[空闲时段, 高峰时段]`；高峰 = 工作日 9:00–12:00、14:00–18:00（北京时间），空闲价为高峰价的一半；2026-08-23 起周末全天按谷价。表在 `lib/index.js` 顶部 `PRICING` / `BASE_PRICE` / `PRO_PRICE`，官方调价时改这里。
-
-| 模型 | 缓存命中 | 缓存未命中 | 输出 |
-|---|---|---|---|
-| `deepseek-flash`（DeepSeek-V4.1-Flash） | 0.02 / 0.04 | 1 / 2 | 4 / 8 |
-| `deepseek-v4-pro`（V4 Pro） | 0.15 / 0.30 | 4.5 / 9.0 | 13.5 / 27.0 |
-
-> 旧模型名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 仍可调用，按 Flash 价计费。
-
-## 开发与维护
-
-- 仓库里 `lib/index.js` 是宿主本体、`lib/accounting.mjs` 是记账内核（定点金额运算 + 观测/校正账本）、`assets/whale-widget.js` 是前端本体；宿主改动（含记账内核）需重启 `dsh web`，仅前端改动硬刷新页面即生效。
-- 完整规格、视觉参数、路由清单、架构结论与生成提示词见 [`whale-widget-prompt.md`](whale-widget-prompt.md)。
-- 本地联调：`dsh plugin --profile web add link:.` 后，改前端 → Ctrl+F5；改宿主 → 重启 `dsh web`。
-
-## 致谢
-
-- **Codex 版小鲸鱼的迁移与后续维护**：经协商，**Codex 端口已迁至独立仓库 [Codex-Whale-Public](https://github.com/Yang-huai406/Codex-Whale-Public)**（由 [@Yang-huai406](https://github.com/Yang-huai406) 维护）—— 迁移保留了开发历史、作者贡献与历代版本，并清理了旧图片中的非必要元数据；原作者 **月匠（MeteorNOX）** 与 **macOS 适配贡献者 [@1llysviel](https://github.com/1llysviel)** 的贡献一并保留。**已安装的用户无需因迁移重新安装**，后续请从新仓库获取更新。感谢这次把历史完整接过去的处理方式。
-- **0.3.17 的「②区『提示音量』滑块其实不生效 + ②区『冒泡提示』没人读」**由一位 **QQ 群友**（未留 GitHub 账号）做了一轮完整的代码分析后报告：他复现了"拖到最低仍出声"、定位到 `playTaskEndSound()` 读的是①区全局音量、并附了可复用的补丁与两个预打版压缩包供对比。**这两个都是真 bug**（第二个是我顺着他的思路查出来的），0.3.17 已按"解析器 + 三态音量"的方式修复（比补丁覆盖面更广：**音效组那条路也修了**），并新增了一条 CI 检查专门拦这类"控件有值、没有消费方"的问题。感谢他的报告。
-- **0.3.16 的「换 / 删 API key 后旧记账被分本隐藏」**（切换当天金额被覆盖、更早的天数退化成「本地估算」）由 GitHub 用户 [@0Sakura721](https://github.com/0Sakura721) 在 [#163](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/163) 中报告，并**直接给出了根因位置**（`lib/index.js` 里用密钥哈希当账户标识、`accounting.mjs` 的 `observeBalance` / `currentBook` 只读 active 本）与数据佐证 —— 让这次能一次做实"数据没丢、只是没有入口"这个判断。0.3.16 据此修复（旧本日期照常显示并标注「已观测消费 · 历史账户」）。感谢他。
-- **0.3.16 的「下载管理器抢走挂件音效请求」**（IDM 等每次打开 DSH 弹下载框、关音效也照样弹）由 GitHub 用户 [@VaeKaras](https://github.com/VaeKaras) 在 [#158](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/158) 中报告，复现步骤、被抢的 URL 形态与"关音效无效"的观察都很完整 —— README 据此新增该已知问题与站点排除做法。感谢他。
-- **官方桌面端「新装也可能需要重开客户端」**由 GitHub 用户 [@MengLs1620](https://github.com/MengLs1620) 在 [#162](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/162) 中实测反馈，README 的生效方式据此补正。感谢他。
-- **「让鲸鱼娘响应任务状态并给出音效提示」**由 GitHub 用户 [@Jy-EggRoll](https://github.com/Jy-EggRoll) 在 [#160](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/160) 中提出，并**提交了实现 PR [#161](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/161)**（其中 `GET /dsh-whale/wait.json` 的数据形状 `{ok, pending:{kind,id,ts}}` 与主线最终方案一致；本 README 的 `wait.json` 路由说明即采纳其写法）。0.3.16 的提问/授权提示音效与常驻气泡按主线方案落地（四入口面板 / 每事件音量与试听 / 抢占置顶）。感谢他，也欢迎他继续参与这个项目的工程化改进。
-- **0.3.15 的凭据安全修复**（写入自定义模型即可让宿主动用真实 API key 去请求任意地址，从而外带凭据）由 **B 站用户「星丶白羽莲」** 负责任地报告：把复现步骤、环境与前置条件一起给出，使这次能在**不打死自建网关这类正当用法**的前提下收紧边界。感谢他的支持。
-- **DSH 账号登录态读余额**（端点与鉴权头、凭据记录的位置、DSH 自身 `deepseekAccount` 服务的推荐调用方式，以及三个集成坑：账户标识字符集、赠金要计入基准、服务可能不存在）由 GitHub 用户 [@yybai25](https://github.com/yybai25) 在 [#157](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/157) 中给出完整规格与**已在自己机器上验证过的参考实现**；**0.3.14 据此实现**（只调 DSH 服务、不接触账号令牌）。感谢他的贡献。
-- 充值记账修复方案（余额上升与下降分开记账、显式余额校正公式、按账户/币种隔离观测窗口、账本原子写入与迁移备份）由 GitHub 用户 [@Yang-huai406](https://github.com/Yang-huai406) 独立设计并实现为可运行的修复分支；**0.3.1 在该方案基础上移植合并**，并保留本项目既有的音效修复。感谢他的支持。
-- OpenCode Go 订阅额度（多窗口额度 `quota.json.windows`、按窗口展示与紧凑重置倒计时、「订阅额度」模块的窗口选择）由 GitHub 用户 [@ELFsay](https://github.com/ELFsay) 提交（[#99](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/99)），已合入 `main`。感谢他的贡献。
-- **历史合并 PR 的贡献者**（按合入顺序，均已进入本仓库代码 / 发布流程）：
-  - [@ztzpro](https://github.com/ztzpro)（[#1](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/1)）：把余额小鲸鱼挂件**改造成标准 DSH 插件包**（今天的 `cordis.patch.yml` + bundle 结构就来自这里）；
-  - [@under-the-ocean](https://github.com/under-the-ocean)（[#6](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/6) / [#7](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/7)）：push 触发**自动发布 npm**、升级 npm 以支持 Trusted Publishing（OIDC）—— 现在的发版流程仍是这套；
-  - [@21253soursweetlemon](https://github.com/21253soursweetlemon)（[#16](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/16) / [#18](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/18)）：gif 加载失败降级为文字台词、右缘滚动条避让、**锚点位置记忆**（窗口变化不悬空、能吸回原位 —— 位置系统的起点）；
-  - [@fangbm](https://github.com/fangbm)（[#15](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/15) / [#19](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/19) / [#31](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/31) / [#33](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/33) / [#46](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/46)）：多币种余额顺序稳定、每轮消耗泡泡两处缺陷、**周末全天谷价**、记账币种感知、发布时自动建 Release 并生成 PR changelog；
-  - [@xiaolinnnnnnn](https://github.com/xiaolinnnnnnn)（[#26](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/26)）：Windows 桌面端（Tauri v2）重构。
-
-## 许可证
-
-本项目**代码**基于 **MIT License** 开源，详见 [LICENSE](LICENSE)。
-
-⚠️ **`assets/` 下的美术素材（图片 / 动图 / 音效）不在 MIT 覆盖范围内**：它们由维护者提供或使用 AI 工具生成，按「原样（as-is）」随插件分发、仅供运行本插件使用，不授予再许可、也不声明为原创作品。逐项来源、元数据清理说明与权利主张（takedown）方式见 **[PROVENANCE.md](PROVENANCE.md)**。
+在 **角色** 菜单选好角色，打开 **按压泡泡设置 → 当前角色台词**，每行写一句，勾选「启用角色台词」并保存。开关对所有角色生效，台词按角色分别保存。
+
+编辑 **随机语句/图片** 模块，把「语句来源」设为「当前角色」，保存模块和泡泡配置。已有模块默认沿用全局语句，新加的模块默认选「当前角色」。
+
+有可用的角色台词时，挂件会把它们和模块原有条目一起抽取。相同的纯文本只算一次，每条机会相同，一整条图文也算一次。关闭开关、角色没有台词或选择「全局语句」时，继续使用原列表的权重。详见[角色台词配置与抽取规则](ROLE-LINES.md)。
+
+<a id="notifications"></a>
+
+### 提示与音效
+
+从 **音效/提示泡泡设置** 打开「提示与音效设置」。每轮消耗、提问、授权和时段切换都可以分别设置冒泡、声音和系统通知。
+
+角色的**按压音效组**默认是「小黄鸭」，按下和松开各有一声。想保留任务提醒、关掉点击声，只需关闭按压音效。
+
+| 想要的效果 | 怎么设置 |
+| --- | --- |
+| 每轮结束只看花费和耗时 | 打开「每轮消耗提示」里的「编辑提示内容」，保留金额，添加「上轮用时」 |
+| 只在需要自己操作时收到通知 | 为提问、授权开启「系统提示」，关闭每轮消耗的系统提示 |
+| 后台照常刷新，平时少冒泡 | 取消勾选「自动刷新提示」 |
+| 使用本地模型时显示节省金额 | 在该模型的设置里单独编辑「每轮消耗提示」，匹配的对话使用这份提示 |
+
+<a id="roles"></a>
+
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/roles-dark.png"><img src="docs/readme/roles-light.png" alt="角色与表情" width="1200"></picture></h2>
+
+在主菜单的 **角色 → 编辑** 里，可以切换普通款和冬装小鲸鱼，也可以点「新建」导入自己的角色。
+
+![角色编辑菜单，右侧展开泡泡位置与大小，青色框标出自定义碰撞区域](docs/readme/role-editor.png)
+
+<p align="center"><sub>从「预览/调整泡泡相对位置」进入。橙色框标出泡泡范围，绿色边线可以逐边拖动。</sub></p>
+
+- **摆好位置**　展开「预览/调整泡泡相对位置」，拖动泡泡，或把泡泡框缩放到 50%～150%。
+- **让角色贴边**　勾选「自定义碰撞体积箱」，拖动边线或输入内缩百分比。比如右边内缩 13%，贴到窗口右边时，这部分素材可以伸出窗口，菜单按钮会留在碰撞箱内。角色翻转时，按钮会从右上角移到左上角。菜单优先在角色上方展开，上方空间不足时先试左右两侧，最后再试下方。
+- **配上表情**　打开「状态表情/粒子」，为不同状态选择表情。比如让小鲸鱼在对话结束时张嘴，提示收起后再恢复。
+- **选一段出场动画**　在「角色切入效果」里挑选十种动画之一，或选择「无」。新角色默认使用果冻弹跳，切入音效默认关闭。打开后可试听推荐配音，也能从公共音效库另选。
+- **调按压手感**　保留「经典」，或切换到「自定义」调节 Q 弹程度。桌面模式有单独的全局设置。
+
+<a id="mods"></a>
+
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/mods-dark.png"><img src="docs/readme/mods-light.png" alt="桌面与 MOD" width="1200"></picture></h2>
+
+打开 **MOD 管理**，点击各项旁的编辑按钮即可调整。首次安装时，手手打字和桌面模式已开启，律动需要手动开启。
+
+| MOD | 可以怎么玩 |
+| --- | --- |
+| 手手打字 | 在 DSH 打字时，左右手跟着敲。拖动预览里的把手调整间距和下压距离，还可以单独开关敲击声与本体轻按。 |
+| 桌面模式 | 把角色拖出 DSH，贴在其他窗口边缘。重启后回到上次的模式和位置。 |
+| 律动 | 依赖桌面模式。播放音乐，第一次确认节拍时会冒出音符和感叹号。想一边听歌一边打字，可以开启「律动时打字只动手手」。 |
+
+**第一次拖出去**　打开桌面模式的设置。若提示缺少 Electron，先点「安装桌面组件」。准备好后点「进入桌面」，也可以把小鲸鱼拖到 DSH 窗口左下角或右下角，停留约半秒。
+
+**带她回来**　点击桌面菜单标题栏的「回到 DSH」，或拖到 DSH 输入框上方的回归点，停留约半秒。
+
+**键盘和音频**　Windows 上若要在其他应用中触发手手动作，需在桌面模式设置里开启「响应系统键盘」。律动使用系统播放的声音，在本机分析节拍。返回 DSH 或关闭律动即可停止采集。
+
+<a id="help"></a>
+
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/help-dark.png"><img src="docs/readme/help-light.png" alt="常见问题" width="1200"></picture></h2>
+
+<details>
+<summary><strong>换电脑时，如何带走账本和自定义角色？</strong></summary>
+
+0.5.0 已按 [dsh.dataDirs v2](https://github.com/xiajiajun516/dsh-data-dirs) 声明数据位置。在兼容的备份工具里，选择小鲸鱼的配置和资源两类数据，就能一起备份用量账本及归档、角色、泡泡图片、音效和偏好设置。
+
+手动迁移时，先退出 DSH，再备份 `$DSH_HOME/whale-widget/`。模型设置中保存的凭据名不能代替密钥，迁移后请检查新环境中的 DSH 凭据。
+
+</details>
+
+<details>
+<summary><strong>装好了，为什么看不到小鲸鱼？</strong></summary>
+
+先检查安装时选的是 Web 还是桌面客户端。两个环境各自管理插件。重启对应的 DSH 后仍没看到，检查角色是否留在系统桌面上。
+
+</details>
+
+<details>
+<summary><strong>为什么继续调大字号，数字却没有变大？</strong></summary>
+
+内容快碰到泡泡边缘时，挂件会自动缩小显示。试着缩短同一行的文字、拆成两行，或在角色编辑里放大泡泡框。
+
+</details>
+
+<details>
+<summary><strong>如何反馈问题或自己写 MOD？</strong></summary>
+
+[提交问题](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/new) 时，请附上操作系统、DSH 和挂件版本、出现问题的模式，以及从哪一步开始出现异常。截图和日志请遮住密钥、账户信息及私人对话。
+
+想自己写 MOD，可以从 [MOD 目录说明](assets/mods/README.txt) 和 [接口文档](MOD-API.md) 开始。仓库里也有 [手手打字的实现](assets/mods/typing-hands/index.js) 可供参考。
+
+</details>
+
+<a id="credits"></a>
+
+<h2><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/credits-dark.png"><img src="docs/readme/credits-light.png" alt="致谢" width="1200"></picture></h2>
+
+感谢 [小加鸽鸽](https://space.bilibili.com/100668783) 提供 **Deep** 音效，感谢 [天启SKYLORD](https://space.bilibili.com/329978956) 分享让角色跟着音乐踩点的实现思路，帮助我们做出了 **律动 MOD**。
+
+### 已合并的 PR 与贡献者
+
+以下 20 个 PR 横跨多个版本，涵盖 DSH 插件、独立桌面端、Codex 移植和发布工具。部分功能在 0.5.0 中已重新实现。
+
+| 贡献者 | 主要工作 | PR |
+| --- | --- | --- |
+| [@ztzpro](https://github.com/ztzpro) | 将小鲸鱼整理为标准 DSH 插件包 | [#1](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/1) |
+| [@under-the-ocean](https://github.com/under-the-ocean) | 接入 npm 自动发布，并更新发布环境以支持可信发布 | [#6](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/6) [#7](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/7) |
+| [@fangbm](https://github.com/fangbm) | 修复多币种余额、记账币种和每轮消耗泡泡，更新周末计价与发布流程 | [#15](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/15) [#19](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/19) [#31](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/31) [#33](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/33) [#46](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/46) |
+| [@21253soursweetlemon](https://github.com/21253soursweetlemon) | 为动图加载失败加入文字回退，优化滚动条避让与吸附位置记忆 | [#16](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/16) [#18](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/18) |
+| [@xiaolinnnnnnn](https://github.com/xiaolinnnnnnn) | 重构 Windows 独立桌面端，并同步新版挂件功能 | [#26](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/26) [#130](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/130) |
+| [@ELFsay](https://github.com/ELFsay) | 接入 OpenCode Go 多个周期的订阅额度 | [#99](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/99) |
+| [@anupamme](https://github.com/anupamme) | 增加请求地址校验 | [#104](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/104) |
+| [@1llysviel](https://github.com/1llysviel) | 为 Codex 的 macOS 版本适配窗口跟随、命令菜单和生命周期管理 | [#128](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/128) |
+| [@CoirRaincoat](https://github.com/CoirRaincoat) | 修复 Windows 独立桌面版在不同机器上构建时的安装器路径问题 | [#182](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/182) |
+| [@Yang-huai406](https://github.com/Yang-huai406) | 补充桌面端安装、升级、顶部吸附与故障排查说明 | [#207](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/207) |
+| [@DenseFLoe](https://github.com/DenseFLoe) | 修复 macOS 触控板轻点和连续点击时的按压与回弹 | [#234](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/234) [#243](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/243) |
+| [@yuran123345678](https://github.com/yuran123345678) | 为旧版加入多周期额度仪表和今日 Token 统计，为新版额度展示提供参考 | [#319](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/319) |
+
+### 方案、测试与维护
+
+- [@xiajiajun516](https://github.com/xiajiajun516) 在 [#386](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/386) 提议声明挂件的数据目录，让兼容的备份工具能够识别账本、配置与自定义素材。
+- [@Yang-huai406](https://github.com/Yang-huai406) 设计并实现了充值记账的修复方案，也接手了 [Codex 版小鲸鱼](https://github.com/Yang-huai406/Codex-Whale-Public) 的迁移与维护。该仓库保留了月匠（MeteorNOX）和 [@1llysviel](https://github.com/1llysviel) 等人的贡献历史。
+- [@yybai25](https://github.com/yybai25) 在 [#157](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/157) 分享了使用 DSH 登录账户读取余额的方案和验证结果。
+- [@Jy-EggRoll](https://github.com/Jy-EggRoll) 在 [#160](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/160) 和 [#161](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/pull/161) 提出并尝试实现任务状态提示与音效。
+- [@0Sakura721](https://github.com/0Sakura721) 帮助定位[更换密钥后历史账本不可见](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/163)的问题，[@VaeKaras](https://github.com/VaeKaras) 复现了[下载管理器拦截音效请求](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/158)，[@MengLs1620](https://github.com/MengLs1620) 验证了[桌面客户端安装后的重启问题](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget/issues/162)。
+- 感谢 B 站用户 **星丶白羽莲** 负责任地报告凭据安全问题，也感谢那位没有留下 GitHub 账号的 QQ 群友，帮忙定位提示音量和冒泡开关失效的原因，并提供测试补丁。
+
+---
+
+### 许可
+
+插件代码采用 [MIT 许可证](LICENSE)。角色、图片、音效及第三方代码的来源与授权范围见 [素材与代码来源说明](PROVENANCE.md)。

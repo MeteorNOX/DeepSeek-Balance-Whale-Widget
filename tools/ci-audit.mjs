@@ -49,6 +49,39 @@ const HOST_PREFIX = '/dsh-whale/'
 
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 const has = (rel) => fs.existsSync(path.join(ROOT, rel))
+
+// 前端已按职责拆成多个文件（whale-client / kernel / settings / mods / mods/*.js）。
+// ②⑤ 这类「前端面」检查必须覆盖整个 assets/ 树，只扫 whale-widget.js 会漏掉拆出去的文件。
+function listFrontFiles() {
+  const out = []
+  const walk = (rel) => {
+    const abs = path.join(ROOT, rel)
+    if (!fs.existsSync(abs)) return
+    for (const ent of fs.readdirSync(abs, { withFileTypes: true })) {
+      const r = rel + '/' + ent.name
+      if (ent.isDirectory()) walk(r)
+      else if (/\.js$/.test(ent.name)) out.push(r)
+    }
+  }
+  walk('assets')
+  return out.sort()
+}
+
+// 宿主运行期模块（lib/*.js|*.mjs）：⑤ 动态 HTML 写入与发布产物检查都要覆盖
+function listLibFiles() {
+  const out = []
+  const walk = (rel) => {
+    const abs = path.join(ROOT, rel)
+    if (!fs.existsSync(abs)) return
+    for (const ent of fs.readdirSync(abs, { withFileTypes: true })) {
+      const r = rel + '/' + ent.name
+      if (ent.isDirectory()) walk(r)
+      else if (/\.(js|mjs)$/.test(ent.name)) out.push(r)
+    }
+  }
+  walk('lib')
+  return out.sort()
+}
 // v0.4.0：判断"这个路径有没有被 git 跟踪"（打包内容与 git 仓库的一致性检查要用）
 //   —— 不在 git 仓库里（例如 CI 解压出的 tarball 目录）时返回 true，即**跳过**这类检查。
 let _gitRepoCache = null
@@ -255,41 +288,95 @@ run('1', '检查所有后台接口必须走统一安全入口', (problems, notes
 
 // ---------------------------------------------------------------------------
 // ② 路由对等：前端引用的 /dsh-whale/* 必须在宿主注册表里
+//
+// 重构后前端拆成 whale-client / kernel / mods 多个文件，且不再硬编码
+// '/dsh-whale/' 绝对前缀，而是：
+//   · 相对端点：api('size.json') / dshwUrl('balance.json') / callApi('size.json') / bridge.api('x.json')
+//   · 相对静态资源：base + 'widget.js'、base + 'asset/whale-mods.js'、'asset/mods/<id>/mod.json'、'asset/mods/<id>/<entry>.js'
+// 所以这里收集三类引用：完整 /dsh-whale/* 字面量；相对 .json 端点字面量（映射到 /dsh-whale/<rel>）；
+// 相对静态资源（base + 字面量 / 'asset/...' / 'sound/...'）。宿主侧支持 <path> 通配路由。
 // ---------------------------------------------------------------------------
 run('2', '检查后端提供了所有前端调用的接口', (problems, notes) => {
   const hostRoutes = results.find((r) => r.id === '1') ? run.hostRoutes : null
   const src = read(HOST_FILE)
-  const paths = hostRoutes || [...new Set([...src.matchAll(/registerRoute\s*\(\s*\{/g)]
+  const routeDefs = [...src.matchAll(/registerRoute\s*\(\s*\{/g)]
     .map((c) => balancedBlock(src, c.index + c[0].length - 1))
     .filter(Boolean)
-    .map((a) => (a.match(/\bpath\s*:\s*(['"])([^'"]+)\1/) || [])[2])
-    .filter(Boolean))]
+    .map((a) => ({
+      path: (a.match(/\bpath\s*:\s*(['"])([^'"]+)\1/) || [])[2] || '',
+      prefix: /\bkind\s*:\s*(['"])prefix\1/.test(a),
+    }))
+    .filter((r) => r.path)
+  const paths = hostRoutes || [...new Set(routeDefs.map((r) => r.path))]
   const hostSet = new Set(paths)
+  const wildcardRoutes = paths.filter((h) => /<[^>]+>/.test(h))
+  const wildcardPrefixes = wildcardRoutes.map((h) => h.slice(0, h.indexOf('<')))
+  // DSH webServer 的 kind:'prefix' 路由按「路径段前缀」匹配：
+  //   pathname === path || pathname.startsWith(path + '/')
+  // 尾斜杠是 path 的一部分，'/dsh-whale/asset/' 并不覆盖 '/dsh-whale/asset/x.js'
+  // （只匹配 '/dsh-whale/asset//...'）。所以按源码里 kind:'prefix' 的 path 原样判断，
+  // 不能再用「以 / 结尾」猜测前缀路由。
+  const prefixRoutes = routeDefs.filter((r) => r.prefix).map((r) => r.path)
+  const prefixRouteCovered = (p) => prefixRoutes.some((w) => w !== HOST_PREFIX
+    && (p === w || p.startsWith(w + '/')))
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const routeToRe = (h) => new RegExp('^' + h.split(/<[^>]+>/).map(escRe).join('.+') + '$')
+  const exactMatchers = wildcardRoutes.map(routeToRe)
+  const matchesHost = (p) => hostSet.has(p) || prefixRouteCovered(p) || exactMatchers.some((re) => re.test(p))
 
   // 前端引用：在剥离注释后的代码上取字面量（注释里写的历史路由不算引用）
-  const front = stripComments(read(FRONT_FILE)).split(/\r?\n/)
-  const refs = new Map() // 路径 -> 行号
-  for (let i = 0; i < front.length; i++) {
-    for (const m of front[i].matchAll(new RegExp("(['\"`])(" + HOST_PREFIX.replace(/\//g, '\\/') + "[^'\"`]*)\\1", 'g'))) {
-      const p = m[2].split('?')[0]
-      if (p === HOST_PREFIX) continue
-      if (!refs.has(p)) refs.set(p, i + 1)
+  const frontFiles = listFrontFiles()
+  const refs = new Map() // 路径 -> 'file:line'
+  const addRef = (raw, file, line) => {
+    let p = String(raw).split('?')[0]
+    if (!p) return
+    if (p === HOST_PREFIX) return
+    if (!refs.has(p)) refs.set(p, file + ':' + line)
+  }
+  for (const file of frontFiles) {
+    const lines = stripComments(read(file)).split(/\r?\n/)
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      // 1) 完整 /dsh-whale/... 字面量
+      for (const m of line.matchAll(new RegExp("(['\"`])(" + HOST_PREFIX.replace(/\//g, '\\/') + "[^'\"`]*)\\1", 'g'))) {
+        addRef(m[2], file, i + 1)
+      }
+      // 2) 相对端点字面量：'size.json'、'usage-settings.json'（可带 ?query）
+      for (const m of line.matchAll(/(['"`])((?:[A-Za-z0-9_$][\w$.-]*\/)*[A-Za-z0-9_$][\w$.-]*\.json)(?:\?[^'"`]*)?\1/g)) {
+        addRef(HOST_PREFIX + m[2], file, i + 1)
+      }
+      // 3) 相对静态资源字面量：'asset/...'、'sound/...'
+      for (const m of line.matchAll(/(['"`])((?:asset|sound)\/[A-Za-z0-9_$][\w$./-]*)\1/g)) {
+        addRef(HOST_PREFIX + m[2], file, i + 1)
+      }
+      // 4) base + 'widget.js' / bridge.base + 'asset/...'（只认路径形状，避免把名字拼接误当路由）
+      for (const m of line.matchAll(/\bbase\s*\+\s*(['"])([^'"]+)\1/g)) {
+        const lit = m[2]
+        if (!/^(asset|sound|mods)\//.test(lit) && !/\.(js|json|css|png|gif|svg|wav|mp3)$/.test(lit)) continue
+        addRef(HOST_PREFIX + lit, file, i + 1)
+      }
     }
   }
 
   const dead = []
   const viaPrefix = []
-  for (const [p, line] of refs) {
-    if (hostSet.has(p)) continue
-    // 动态前缀拼接（如 '/dsh-whale/sound/' + slot + '.mp3'）：能落在已注册路径下就算合法
-    const covered = p.endsWith('/') && paths.some((h) => h.startsWith(p))
-    if (covered) viaPrefix.push(p + '（前缀命中 L' + line + '）')
-    else dead.push(p + '（L' + line + '）')
+  for (const [p, loc] of refs) {
+    if (matchesHost(p)) continue
+    // 动态前缀拼接（如 '/dsh-whale/sound/' + slot + '.mp3'）：能落在已注册路径下就算合法；
+    // 通配路由（/dsh-whale/asset/<path>）覆盖其静态前缀下的任意相对引用。
+    const covered = (p.endsWith('/') && (
+      paths.some((h) => h.startsWith(p))
+      || wildcardPrefixes.some((w) => w.startsWith(p) || p.startsWith(w))
+    )) || prefixRouteCovered(p)
+    if (covered) viaPrefix.push(p + '（前缀命中 ' + loc + '）')
+    else dead.push(p + '（' + loc + '）')
   }
   if (dead.length) {
     problems.push('前端引用了宿主未注册的路径（运行时静默 404，用户只看到「点了没反应」）：' + dead.join(', '))
   }
-  notes.push('前端引用 ' + refs.size + ' 条；前缀命中 ' + (viaPrefix.length ? viaPrefix.join(', ') : '无') + '；宿主注册 ' + hostSet.size + ' 条')
+  notes.push('前端文件 ' + frontFiles.length + ' 个；前端引用 ' + refs.size + ' 条；前缀命中 '
+    + (viaPrefix.length ? viaPrefix.join(', ') : '无') + '；宿主注册 ' + hostSet.size + ' 条'
+    + (wildcardRoutes.length ? '（含通配 ' + wildcardRoutes.join(', ') + '）' : ''))
 })
 
 // ---------------------------------------------------------------------------
@@ -314,7 +401,13 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
   //     · **git URL 安装**：克隆下来就少了这个文件 ⇒ DSH 读插件元信息（package.json 的 icon 字段）时 ENOENT。
   //   icon.png 正好踩中这个坑（本地有、从来没 add 过）。这里做一道通用防线：白名单里的路径都要被 git 跟踪。
   if (files && isGitRepo()) {
-    for (const f of files) {
+    const entries = files.flatMap(f => {
+      const glob = /^([\w/-]+)\/\*(\.\w+)$/.exec(f)
+      if (!glob || !has(glob[1])) return [f]
+      const matches = fs.readdirSync(path.join(ROOT,glob[1])).filter(n => n.endsWith(glob[2]))
+      return matches.length ? matches.map(n => glob[1] + '/' + n) : [f]
+    })
+    for (const f of entries) {
       const rel = String(f).replace(/^\.\//, '').replace(/\/$/, '')
       if (!rel) continue
       if (!has(rel)) { problems.push('files 白名单里的路径在磁盘上不存在：' + rel); continue }
@@ -399,7 +492,38 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
     )
     const pkgSizeKb = Math.round(fs.statSync(tarball).size / 1024)
 
-    for (const need of ['lib/index.js', 'lib/accounting.mjs', FRONT_FILE, 'package.json']) {
+    // 重构后运行期由 lib/*.mjs 模块 + 多个前端文件组成：发布包必须收齐，缺一个都会在真机静默失败。
+    const libMods = listLibFiles().filter((f) => /\.mjs$/.test(f))
+    const requiredPack = ['lib/index.js', ...libMods, FRONT_FILE, 'package.json']
+    requiredPack.push('icon.png', 'LICENSE', 'PROVENANCE.md')
+    for (const variant of ['winter', 'classic']) {
+      requiredPack.push('assets/whale-' + variant + '.png', 'assets/whale-' + variant + '-bubble.png')
+    }
+    requiredPack.push('assets/entry-deep.wav', 'assets/entry-snow.wav')
+    // 客户端入口以 package.json exports["./client"] 为契约（DSH 按它加载 client 插件）
+    const clientEntry = pkg.exports && pkg.exports['./client']
+    if (clientEntry) requiredPack.push(String(clientEntry).replace(/^\.\//, ''))
+    else problems.push('package.json 缺少 exports["./client"] —— DSH 找不到客户端入口（whale-client.js）')
+    // 客户端按固定相对路径动态加载 MOD 运行时；MOD 清单由宿主扫描 assets/mods/<id>/mod.json 生成。
+    // 「不加载 whale-settings.js、不注册 settings.section」由 tests/client-static.test.mjs 断言。
+    requiredPack.push('assets/whale-mods.js')
+    // 每个 MOD 文件夹的 mod.json、入口脚本与相对 image 都必须真的在发布包里（否则 MOD 面板列出来却加载失败）
+    const modsDir = path.join(ROOT, 'assets', 'mods')
+    if (fs.existsSync(modsDir)) {
+      for (const ent of fs.readdirSync(modsDir, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue
+        const relDir = 'assets/mods/' + ent.name
+        if (!has(relDir + '/mod.json')) { problems.push('MOD 文件夹缺少 mod.json: ' + relDir); continue }
+        requiredPack.push(relDir + '/mod.json')
+        let meta = null
+        try { meta = JSON.parse(read(relDir + '/mod.json')) } catch { problems.push('MOD mod.json 不是合法 JSON: ' + relDir + '/mod.json') }
+        const entry = String((meta && meta.entry) || 'index.js').replace(/^\.?\//, '')
+        requiredPack.push(relDir + '/' + entry)
+        const img = meta && typeof meta.image === 'string' ? meta.image : ''
+        if (img && !/^(data:|https?:|asset\/)/.test(img)) requiredPack.push(relDir + '/' + img.replace(/^\.?\//, ''))
+      }
+    }
+    for (const need of [...new Set(requiredPack)]) {
       if (!inPack.has(need)) problems.push('发布包里缺少 ' + need)
     }
     if (patch) {
@@ -422,8 +546,8 @@ run('3', '检查打包后是否可以运行', (problems, notes) => {
     const junk = [...inPack].filter((f) => /(^|\/)[^/]*\.bak|\.tmp$|(^|\/)\.dshw-|(^|\/)node_modules\//.test(f))
     if (junk.length) problems.push('发布产物里出现备份/临时/运行数据文件（发布前请清理工作区）：' + junk.slice(0, 5).join(', '))
 
-    // 发布副本不得含开发机路径：在打包白名单涉及的三个源文件上静态确认
-    const devHit = [HOST_FILE, 'lib/accounting.mjs', FRONT_FILE]
+    // 发布副本不得含开发机路径：在所有运行期源码（lib/* + assets/**/*.js）上静态确认
+    const devHit = [...new Set([HOST_FILE, ...listLibFiles(), ...listFrontFiles()])]
       .filter((f) => has(f))
       .filter((f) => /TestBox/.test(read(f)))
     if (devHit.length) {
@@ -484,7 +608,9 @@ run('5', '检查页面动态内容是否写清来源', (problems, notes) => {
   }
 
   const seen = new Map()
-  for (const rel of [HOST_FILE, FRONT_FILE]) {
+  // 宿主模块 + 全部前端文件（拆分后注入面不再只在 whale-widget.js 里）
+  const scanFiles = [...new Set([HOST_FILE, ...listLibFiles(), ...listFrontFiles()])].filter((f) => has(f))
+  for (const rel of scanFiles) {
     const lines = stripComments(read(rel)).split(/\r?\n/)
     for (let i = 0; i < lines.length; i++) {
       const a = htmlAssign(lines[i])

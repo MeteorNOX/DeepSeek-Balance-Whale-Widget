@@ -60,6 +60,7 @@ const BASE = {
     version: '0.0.0',
     type: 'module',
     main: 'lib/index.js',
+    exports: { '.': './lib/index.js', './client': './assets/whale-client.js' },
     files: ['lib', 'assets', 'cordis.patch.yml', 'README.md'],
     dsh: { bundle: { patch: './cordis.patch.yml' } },
   }, null, 2),
@@ -67,6 +68,9 @@ const BASE = {
   'README.md': '全部 **2 个** `/dsh-whale/*` 路由都已接入信任栅栏。\n',
   'lib/accounting.mjs': 'export const ok = true\n',
   'lib/index.js': HOST,
+  // 重构后的前端形态：client 用 base + 相对资源，mods 用相对端点（无 /dsh-whale/ 硬编码；设置面板小节已移除）
+  'assets/whale-client.js': "var base = computeBase()\nvar url = base + 'widget.js'\n",
+  'assets/whale-mods.js': "var size = callApi('balance.json')\n",
   'assets/whale-widget.js': FRONT,
   '.github/workflows/ci.yml': WF,
   '.github/workflows/publish.yml': WF,
@@ -153,9 +157,51 @@ check('② 动态前缀拼接（能落在已注册路径下）→ 必须绿', ()
       "registerRoute({ kind: 'exact', path: '/dsh-whale/widget.js', handler: (q, s) => s.end() })",
       "registerRoute({ kind: 'exact', path: '/dsh-whale/sound/press.mp3', handler: (q, s) => s.end() })",
     ),
+    'assets/whale-client.js': 'var base = computeBase()\n',
     'assets/whale-widget.js': FRONT + "var legacy = '/dsh-whale/sound/' + slot + '.mp3'\n",
   })
   green(dir, '2', '前缀拼接的动态路径')
+})
+
+check('② 相对端点字面量（bridge.api(\'x.json\')）宿主未注册 → 必红', () => {
+  const dir = writeFixture('c2-rel-json', {
+    'assets/whale-mods.js': "var x = bridge.api('balanc.json')\n",
+  })
+  red(dir, '2', '相对端点 typo')
+})
+
+check('② 相对静态资源（base + \'asset/...\'）未命中宿主路由 → 必红', () => {
+  const dir = writeFixture('c2-rel-asset', {
+    'assets/whale-client.js': "var s = loadScript(base + 'asset/missing.js')\n",
+  })
+  red(dir, '2', '相对静态资源缺失')
+})
+
+check('② 通配资源路由 /dsh-whale/asset/<path> 覆盖相对静态资源 → 必须绿', () => {
+  const dir = writeFixture('c2-asset-wild', {
+    'lib/index.js': HOST + "registerRoute({ kind: 'prefix', path: '/dsh-whale/asset/<path>', handler: (q, s) => s.end() })\n",
+    'README.md': '全部 **3 个** `/dsh-whale/*` 路由都已接入信任栅栏。\n',
+    'assets/whale-client.js': "var s = loadScript(base + 'asset/whale-mods.js')\n",
+  })
+  green(dir, '2', '通配资源路由')
+})
+
+check('② kind:prefix 资源路由（path 无尾斜杠）覆盖相对静态资源 → 必须绿', () => {
+  const dir = writeFixture('c2-asset-prefix', {
+    'lib/index.js': HOST + "registerRoute({ kind: 'prefix', path: '/dsh-whale/asset', handler: (q, s) => s.end() })\n",
+    'README.md': '全部 **3 个** `/dsh-whale/*` 路由都已接入信任栅栏。\n',
+    'assets/whale-client.js': "var s = loadScript(base + 'asset/whale-mods.js')\n",
+  })
+  green(dir, '2', 'kind:prefix 资源路由')
+})
+
+check('② kind:prefix 路由 path 带尾斜杠不覆盖子路径 → 必红（DSH 按路径段匹配）', () => {
+  const dir = writeFixture('c2-asset-prefix-slash', {
+    'lib/index.js': HOST + "registerRoute({ kind: 'prefix', path: '/dsh-whale/asset/', handler: (q, s) => s.end() })\n",
+    'README.md': '全部 **3 个** `/dsh-whale/*` 路由都已接入信任栅栏。\n',
+    'assets/whale-client.js': "var s = loadScript(base + 'asset/whale-mods.js')\n",
+  })
+  red(dir, '2', '尾斜杠前缀路由不覆盖子路径')
 })
 
 // --- ⑤ 注入面 ---------------------------------------------------------------

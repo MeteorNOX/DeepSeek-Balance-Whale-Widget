@@ -24,10 +24,6 @@ import { fileURLToPath } from 'node:url'
 // 允许"有键无运行时读取方"的白名单（每条都要写清理由；新增必须同时更新这里与注释）
 const ALLOW = {
   'events.press.vol': '宿主注释已声明是**占位**（"音量与音效组仍在 .dshw-size.json，这里只占位，便于面板把四个事件写成同一结构"）',
-  'events.question.autoClose': '遗留死键（v764 已移除面板行；键未清）—— 见 BUG-BACKLOG B11，清理前先登记在此',
-  'events.question.ttlSec': '遗留死键（同上）',
-  'events.approval.autoClose': '遗留死键（同上）',
-  'events.approval.ttlSec': '遗留死键（同上）',
 }
 // 只写/只显示的区域：这些函数里的出现**不算**"运行时读取方"
 const WRITE_ONLY_FUNCS = [
@@ -102,7 +98,7 @@ export function audit({ clientPath, hostPath }) {
   let runtime = client
   let runtimeHost = host
   for (const f of WRITE_ONLY_FUNCS) { runtime = stripFunc(runtime, f); runtimeHost = stripFunc(runtimeHost, f) }
-  const both = stripCommentsAndStrings(runtime + '\n' + runtimeHost)
+  const both = [runtime, runtimeHost].map(source => source.split(/(?=^ *function \w+\()/m).map(stripCommentsAndStrings).join('\n')).join('\n')
   // —— 判定（读点数按**键名**统计；行按 (kind,key) 逐条列出，便于白名单精确到路径）——
   const rows = []
   const dead = []
@@ -125,6 +121,10 @@ export function audit({ clientPath, hostPath }) {
 //   显式写成契约：函数必须存在，且函数体内必须出现该键的属性访问。
 // 新增设置键时：① 先接消费方；② 到这张表登记验收点（否则 CI 会因"没登记"而失败，见末尾断言）。
 const EXPECT_CONSUMERS = {
+  'events.turnCost.systemNotify': ['systemNotice', 'backgroundNotices'],
+  'events.question.systemNotify': ['systemNotice', 'backgroundNotices'],
+  'events.approval.systemNotify': ['systemNotice', 'backgroundNotices'],
+
   'events.turnCost.vol': ['soundVolumeOf'],
   'events.turnCost.volSet': ['soundVolumeOf'],
   'events.turnCost.bubbleOn': ['showCostBubble'],
@@ -143,12 +143,16 @@ const EXPECT_CONSUMERS = {
   'wait.charClose': ['waitCharCloseOn'],
   'taskEnd.on': ['playTaskEndSound'],
   'taskEnd.sel': ['playTaskEndSound'],
-  // 占位 / 遗留（第一层已白名单，这里显式声明"没有消费方是已知的"）
+  // 占位（第一层已白名单，这里显式声明"没有消费方是已知的"）
   'events.press.vol': [],
-  'events.question.autoClose': [],
-  'events.question.ttlSec': [],
-  'events.approval.autoClose': [],
-  'events.approval.ttlSec': [],
+  // v0.7：提问/授权的「泡泡自动关闭」由统一控件写入 autoClose / ttlSec / ttlSet，
+  // 运行时由 waitEventAutoCloseOf() 统一读取（旧版 autoClose:true 无 ttlSet:true 视为关闭）。
+  'events.question.autoClose': ['waitEventAutoCloseOf'],
+  'events.question.ttlSec': ['waitEventAutoCloseOf'],
+  'events.question.ttlSet': ['waitEventAutoCloseOf'],
+  'events.approval.autoClose': ['waitEventAutoCloseOf'],
+  'events.approval.ttlSec': ['waitEventAutoCloseOf'],
+  'events.approval.ttlSet': ['waitEventAutoCloseOf'],
 }
 const contractCheck = ({ clientPath, hostPath, keys }) => {
   const files = [fs.readFileSync(clientPath, 'utf8'), fs.readFileSync(hostPath, 'utf8')]

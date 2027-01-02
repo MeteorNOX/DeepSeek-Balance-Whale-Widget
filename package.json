@@ -1,7 +1,7 @@
 {
   "name": "dsh-whale-widget",
-  "version": "0.4.2",
-  "description": "DSH Web 界面右下角的 DeepSeek 余额小鲸鱼挂件:余额/今日已用/峰谷定价、自定义泡泡点击序列(文本/余额/今日/峰谷/图片/随机语句与并列加权选择)、逐行样式与字体、悬浮快捷编辑、音效与每轮消耗、自定义角色/动图/音效、吸附与翻转自定义",
+  "version": "0.5.2",
+  "description": "一只住在 DSH 界面右下角的小鲸鱼娘，帮你盯着DeepSeek账户余额，对话结束、提问、授权都可以提醒你，QQ弹弹，支持超多自定义以及拓展功能",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -11,15 +11,30 @@
   ],
   "type": "module",
   "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./assets/whale-client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.png"
+  },
   "icon": "./icon.png",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "check": "node --check lib/index.js && node --check lib/ledger-store.mjs && node --check lib/config.mjs && node --check lib/role-lines.mjs && node --check lib/migrate.mjs && node --check lib/custom-http.mjs && node --check assets/whale-client.js && node --check assets/whale-widget.js && node --check assets/whale-mods.js"
+  },
   "files": [
     "lib",
     "assets",
+    "locale/*.json",
     "icon.png",
     "cordis.patch.yml",
     "README.md",
     "ROLE-LINES.md",
-    "PROVENANCE.md"
+    "docs/whale-preview.png",
+    "docs/readme/*.png",
+    "PROVENANCE.md",
+    "MOD-API.md",
+    "CHANGELOG.md"
   ],
   "repository": {
     "type": "git",
@@ -30,9 +45,155 @@
   },
   "homepage": "https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget#readme",
   "dsh": {
+    "dataDirsVersion": 2,
+    "dataDirs": [
+      {
+        "id": "whale-size",
+        "root": "dshHome",
+        "path": "whale-widget/size.json",
+        "role": "config",
+        "label": {
+          "zh": "挂件、吸附和 MOD 设置",
+          "en": "Widget, snapping and MOD settings"
+        }
+      },
+      {
+        "id": "whale-usage",
+        "root": "dshHome",
+        "path": "whale-widget/usage.json",
+        "role": "config",
+        "label": {
+          "zh": "用量账本、累计统计及提示设置",
+          "en": "Usage ledger, totals and reminders"
+        }
+      },
+      {
+        "id": "whale-usage-archive",
+        "root": "dshHome",
+        "path": "whale-widget/usage-archive.json",
+        "role": "config",
+        "label": {
+          "zh": "历史用量归档",
+          "en": "Usage archive"
+        }
+      },
+      {
+        "id": "whale-turn",
+        "root": "dshHome",
+        "path": "whale-widget/turn.json",
+        "role": "config",
+        "label": {
+          "zh": "已结算轮次序号",
+          "en": "Last settled turn sequence"
+        }
+      },
+      {
+        "id": "whale-pending-turns",
+        "root": "dshHome",
+        "path": "whale-widget/pending-turns",
+        "role": "config",
+        "label": {
+          "zh": "待入账的用量记录",
+          "en": "Pending usage records"
+        },
+        "include": [
+          "*.json"
+        ]
+      },
+      {
+        "id": "whale-api",
+        "root": "dshHome",
+        "path": "whale-widget/api.json",
+        "role": "config",
+        "label": {
+          "zh": "模型、账户与凭据引用",
+          "en": "Models and credential references"
+        }
+      },
+      {
+        "id": "whale-bubble",
+        "root": "dshHome",
+        "path": "whale-widget/bubble.json",
+        "role": "config",
+        "label": {
+          "zh": "自定义泡泡与模块",
+          "en": "Custom bubbles and modules"
+        }
+      },
+      {
+        "id": "whale-role-lines",
+        "root": "dshHome",
+        "path": "whale-widget/role-lines.json",
+        "role": "config",
+        "label": {
+          "zh": "角色独立台词",
+          "en": "Character dialogue"
+        }
+      },
+      {
+        "id": "whale-active-role",
+        "root": "dshHome",
+        "path": "whale-widget/active-role.json",
+        "role": "config",
+        "label": {
+          "zh": "当前角色",
+          "en": "Selected character"
+        }
+      },
+      {
+        "id": "whale-desktop-position",
+        "root": "dshHome",
+        "path": "whale-widget/desktop-position.json",
+        "role": "config",
+        "label": {
+          "zh": "桌面模式与位置",
+          "en": "Desktop mode and position"
+        }
+      },
+      {
+        "id": "whale-roles",
+        "root": "dshHome",
+        "path": "whale-widget/roles",
+        "role": "assets",
+        "label": {
+          "zh": "角色、表情与角色设置",
+          "en": "Characters, expressions and settings"
+        }
+      },
+      {
+        "id": "whale-audio",
+        "root": "dshHome",
+        "path": "whale-widget/audio",
+        "role": "assets",
+        "label": {
+          "zh": "自定义音效与音效组",
+          "en": "Custom sounds and sound groups"
+        }
+      },
+      {
+        "id": "whale-bubble-imgs",
+        "root": "dshHome",
+        "path": "whale-widget/bubble-imgs",
+        "role": "assets",
+        "label": {
+          "zh": "泡泡图片与动图",
+          "en": "Bubble images and animations"
+        }
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
     }
+  },
+  "engines": {
+    "dsh": ">=0.2.3-alpha.2"
   },
   "license": "MIT"
 }

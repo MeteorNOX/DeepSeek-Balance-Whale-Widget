@@ -39,6 +39,8 @@ function extract(name) {
 }
 
 const funcs = [
+  'randomParts', 'randomPoolValid', 'randomImgUrl', 'randomSentenceText', 'bubbleChoiceOptions',
+  'roleListFindRecord', 'whaleSysPrepare', 'whaleSysPickLines', 'frameReapplyCurrent',
   'bubblePickLine', 'bubbleModuleText', 'bubbleRowContentOf',
   'bubbleCloneModule', 'bubbleDefaultSecondModules', 'applyRole', 'bubbleShowSeqNext',
 ].map(extract).join('\n')
@@ -85,6 +87,12 @@ function sandbox() {
   rng.random = () => 0
   const box = {
     Math: rng, console,
+    dshwUrl: p => '/dsh-whale/' + p,
+    roleNormRecord: rec => ({ ...rec }), persistRole() {}, applyPetLayout() {},
+    startRoleEntry() {}, desktopAway: false, pressSpring: null, roleEntryCancel: null,
+    ROLE_BOX_MAX: 610, comboStatesSync() {}, whaleSysQueue: [], whaleSysItem: null,
+    frameAppliedId: '', frameAppliedOverride: null, applyBubbleFrameFor() {},
+    textBox: {}, watchClassicContent() {},
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) },
     window: { addEventListener: (type, fn) => {
       const list = listeners.get(type) || []; list.push(fn); listeners.set(type, list)
@@ -96,23 +104,23 @@ function sandbox() {
     bubbleSeqIdx: 2, bubbleSeq: [{ kind: 'normal' }, { kind: 'custom' }],
     bubbleTtlTimer: 77, bubbleTtlDeadline: 123456, bubbleRoundOn: true,
     rendered: [], renderCount: 0,
-    BUBBLE_DEFAULT_ITEMS: [null, { options: [{ item: { modules: [globalModule()] } }] }],
+    BUBBLE_DEFAULT_ITEMS: [null, { modules: [globalModule()] }],
     roleLinesTextEl: null,
     BUBBLE_MS: 5000,
     fetch: () => Promise.reject(new Error('Unexpected network request in test')),
-    bubbleIsChoice: step => step.kind === 'choice',
+    bubbleIsChoice: step => step.kind === 'columns',
     bubblePickChoiceStep: () => { throw new Error('Unexpected choice in test') },
     hideBubble: () => { throw new Error('Unexpected bubble hide in test') },
     bubbleRenderDefault() {},
-    pickRandomLines: () => ['旧全局句1'],
-    bubbleRenderRandom: lines => { box.legacyRendered = lines },
     sceneOpen: (kind, render, ttlMs) => { box.opened = { kind, ttlMs }; render() },
   }
   box.bubbleRenderModules = mods => {
     box.renderCount++
     box.bubbleLiveMods = mods.slice()
-    box.rendered = mods.map(mod => box.bubbleRowContentOf(mod))
+    const flat = mods.flatMap(mod => mod.type === 'columns' ? mod.step.options.flatMap(o => o.item.modules) : [mod])
+    box.rendered = flat.map(mod => box.bubbleRowContentOf(mod, box.bubbleScene))
   }
+  box.bubbleRowsTo = (parent, mods) => box.bubbleRenderModules(mods)
   vm.createContext(box)
   vm.runInContext(roleBlock + '\n' + funcs, box, { filename })
   return { box, storage, listeners, rng }
@@ -129,15 +137,15 @@ test('default configuration has no imported role lines and is disabled', () => {
   assert.equal(box.roleLinesPool(), null)
 })
 
-test('read localStorage at every draw; role A/B takes effect immediately', () => {
+test('draws use the active role even with a stale stored selection', () => {
   const { box, storage } = sandbox()
   box.roleLinesCfg = sampleRoles()
   const mod = roleOnlyModule()
   assert.equal(box.bubbleModuleText(mod), '角色A句1')
-  storage.set('dshw-role', 'B')
-  assert.equal(box.currentRole.id, 'A', 'Test keeps the cached role deliberately stale')
+  box.currentRole = box.roleList[1]
+  assert.equal(storage.get('dshw-role'), 'A')
   assert.equal(box.bubbleRowContentOf(mod).txt, '角色B句1')
-  storage.set('dshw-role', 'A')
+  box.currentRole = box.roleList[0]
   assert.equal(box.bubbleRowContentOf(mod).txt, '角色A句2')
 })
 
@@ -212,7 +220,7 @@ test('every role and original global sentence has one unit of weight', () => {
 test('a new module using the actual shipped defaults can still draw a built-in global line', () => {
   const { box, rng } = sandbox()
   const defaultsAt = src.indexOf('var BUBBLE_DEFAULT_ITEMS = ')
-  const defaultsEnd = src.indexOf('function bubbleParseDefaultItems(', defaultsAt)
+  const defaultsEnd = src.indexOf('function bubbleDefaultSecondModules(', defaultsAt)
   assert.ok(defaultsAt >= 0 && defaultsEnd > defaultsAt, 'Shipped defaults must be present')
   // Read only the plugin's own shipped defaults. This never imports conversation
   // text into a role pool and never reads or writes an installed plugin's data.
@@ -228,7 +236,7 @@ test('a new module using the actual shipped defaults can still draw a built-in g
   const result = box.bubbleRandomContent(globalMod)
   assert.ok(result.line, 'A shipped global sentence must remain reachable')
   assert.ok(globalMod.lines.includes(result.line))
-  assert.equal(result.txt, result.line.t)
+  assert.ok(result.line.parts.length > 0)
   assert.equal(globalMod._lastPick, globalMod.lines.indexOf(result.line))
   assert.deepEqual(asPlain(box.roleLinesCfg.roles.A.lines), [{ text: '角色A句1' }, { text: '角色A句2' }])
 })
@@ -353,7 +361,7 @@ test('role changes immediately replace only the role portion of mixed eligibilit
   const { box, storage, rng } = sandbox()
   box.roleLinesCfg = sampleRoles()
   for (const id of ['A', 'B', 'A']) {
-    storage.set('dshw-role', id)
+    box.currentRole = box.roleList.find(r => r.id === id)
     const counts = mixedCounts(box, rng, () => globalModule('role'), 120)
     assert.deepEqual(counts, {
       ['角色' + id + '句1']: 30, ['角色' + id + '句2']: 30,
@@ -459,9 +467,9 @@ test('last-line memory is independent for each module and role', () => {
   assert.equal(box.bubbleRandomContent(one).txt, '角色A句1')
   assert.equal(box.bubbleRandomContent(two).txt, '角色A句1')
   assert.equal(box.bubbleRandomContent(one).txt, '角色A句2')
-  storage.set('dshw-role', 'B')
+  box.currentRole = box.roleList[1]
   assert.equal(box.bubbleRandomContent(one).txt, '角色B句1')
-  storage.set('dshw-role', 'A')
+  box.currentRole = box.roleList[0]
   assert.equal(box.bubbleRandomContent(one).txt, '角色A句1')
   assert.equal(box.bubbleRandomContent(two).txt, '角色A句2')
 })
@@ -526,7 +534,7 @@ test('applyRole immediately refreshes a visible role bubble without advancing or
   box.roleLinesCfg = sampleRoles()
   box.bubbleLiveMods = [roleOnlyModule()]
   const scene = box.bubbleScene, queue = box.bubbleSeq
-  box.applyRole('B', '角色B', '/B.png')
+  box.applyRole(box.roleList[1])
   assert.equal(storage.get('dshw-role'), 'B')
   assert.equal(box.rendered[0].txt, '角色B句1')
   assert.equal(box.renderCount, 1)
@@ -543,7 +551,7 @@ test('storage role changes refresh the visible bubble and role image once', () =
   box.roleLinesCfg = sampleRoles()
   box.bubbleLiveMods = [roleOnlyModule()]
   storage.set('dshw-role', 'B')
-  for (const fn of listeners.get('storage')) fn({ key: 'dshw-role' })
+  for (const fn of listeners.get('storage')) fn({ key: 'dshw-role', newValue: 'B' })
   assert.equal(box.currentRole.id, 'B')
   assert.equal(box.img.src, '/B.png')
   assert.ok(box.rendered[0].txt.startsWith('角色B'))
@@ -612,10 +620,10 @@ test('unrelated storage events, hidden bubbles, and global-only bubbles are left
   box.bubbleLiveMods = [globalModule('role')]
   for (const fn of listeners.get('storage')) fn({ key: 'unrelated-setting' })
   assert.equal(box.renderCount, 0)
-  box.bubbleShown = false; box.roleLinesRefreshVisible(true)
+  box.bubbleShown = false; box.roleLinesRefreshVisible()
   assert.equal(box.renderCount, 0)
   box.bubbleShown = true; box.bubbleLiveMods = [globalModule('global')]
-  box.roleLinesRefreshVisible(true)
+  box.roleLinesRefreshVisible()
   assert.equal(box.renderCount, 0)
 })
 
@@ -626,7 +634,7 @@ test('saving a disabled role setting refreshes the visible bubble back to global
   box.roleLinesRefreshVisible()
   assert.ok(['角色A句1', '角色A句2', '全局句1', '全局句2'].includes(box.rendered[0].txt))
   box.roleLinesCfg.enabled = false
-  box.roleLinesRefreshVisible(true)
+  box.roleLinesRefreshVisible()
   assert.equal(box.rendered[0].txt, '全局句1')
   assert.equal(box.bubbleTtlDeadline, 123456)
 })
@@ -640,13 +648,13 @@ test('role refresh retains the existing global draw in mixed bubbles', () => {
   assert.equal(box.rendered[1].txt, '全局句1')
   assert.equal(box.rendered[2].txt, '全局句1')
   rng.random = () => 0.99
-  box.applyRole('B', '角色B', '/B.png')
+  box.applyRole(box.roleList[1])
   assert.ok(box.rendered[0].txt.startsWith('角色B'))
   assert.equal(box.rendered[1].txt, '全局句1')
   assert.equal(box.rendered[2].txt, '全局句1')
   assert.equal(oldGlobal._lastPick, 0)
   assert.equal(explicitGlobal._lastPick, 0)
-  assert.equal(box.roleLinesPreserveGlobal, false)
+  assert.equal(box.bubbleScene.randomPicks.get(oldGlobal), 0)
 })
 
 test('role refresh keeps an existing random image and resumes ordinary image draws afterward', () => {
@@ -656,19 +664,20 @@ test('role refresh keeps an existing random image and resumes ordinary image dra
   box.document = { createElement: tag => ({ tagName: tag, style: {} }) }
   const parent = {
     children: [], querySelectorAll() { return this.children.slice() },
-    appendChild(child) { this.children.push(child) },
+    appendChild(child) { child.parentNode = this; this.children.push(child) },
     removeChild(child) { this.children.splice(this.children.indexOf(child), 1) },
   }
+  box.textBox = parent
   const mod = { type: 'randimg', imgs: [{ imgId: '测试图片A', w: 1 }, { imgId: '测试图片B', w: 9 }] }
   box.bubbleRowsTo(parent, [mod])
   assert.equal(mod._lastPickImg, 0)
   assert.ok(parent.children[0].src.includes(encodeURIComponent('测试图片A')))
   rng.random = () => 0.99
-  box.roleLinesPreserveGlobal = true
+  box.roleLinesInvalidate([mod], box.bubbleScene)
   box.bubbleRowsTo(parent, [mod])
   assert.equal(mod._lastPickImg, 0)
   assert.ok(parent.children[0].src.includes(encodeURIComponent('测试图片A')))
-  box.roleLinesPreserveGlobal = false
+  box.bubbleScene = { kind: 'custom' }
   box.bubbleRowsTo(parent, [mod])
   assert.equal(mod._lastPickImg, 1)
   assert.ok(parent.children[0].src.includes(encodeURIComponent('测试图片B')))
@@ -689,19 +698,98 @@ test('sceneOpen discards stale modules before normal and legacy scenes can recei
     box.bubbleShown = false
     box.sceneOpen(kind, () => {}, 0)
     assert.equal(box.bubbleLiveMods, null)
-    box.roleLinesRefreshVisible(true)
+    box.roleLinesRefreshVisible()
     assert.equal(box.renderCount, 0)
     assert.equal(box.bubbleScene.kind, kind)
   }
 })
 
-test('temporary global-preservation state resets even if rendering fails', () => {
+test('mixed parts keep styles, expressions, images and breaks with one chance per full entry', () => {
+  const { box, rng } = sandbox()
+  box.roleLinesCfg = sampleRoles()
+  const lines = [
+    { w: 999, exprId: 'face', exprAnimated: true, parts: [{ t: '角色', bold: true }, { t: 'A句1' }] },
+    { w: 100, parts: [{ type: 'image', imgId: 'cat' }] },
+    { w: 0, parts: [{ t: '文字' }, { type: 'break' }, { type: 'image', imgId: 'dog' }] },
+    { w: 5, t: '角色A句1' },
+  ]
+  const mod = { ...roleOnlyModule(), lineExpressions: true, lines }
+  const before = JSON.stringify(lines)
+  for (const [i, expected] of [lines[0], null, lines[1], lines[2]].entries()) {
+    rng.random = () => (i + 0.5) / 4
+    const scene = {}
+    const m = { ...mod }
+    const result = box.bubbleRowContentOf(m, scene)
+    assert.strictEqual(result.line, expected)
+    if (i === 0) assert.match(scene.lineExpression, /id=face&animated=1/)
+    if (i === 1) assert.equal(result.txt, '角色A句2')
+    rng.random = () => { throw Error('A redraw must not draw again') }
+    assert.strictEqual(box.bubbleRowContentOf(m, scene).line, expected)
+  }
+  assert.equal(JSON.stringify(lines), before)
+})
+
+test('empty module pool is allowed only with role source, incomplete parts still fail validation', () => {
+  const { box } = sandbox()
+  assert.equal(box.randomPoolValid(roleOnlyModule()), true)
+  assert.ok(!box.randomPoolValid({ type: 'random', lines: [] }))
+  assert.ok(!box.randomPoolValid({ ...roleOnlyModule(), lines: [{ parts: [] }] }))
+  assert.ok(!box.randomPoolValid({ ...roleOnlyModule(), lines: [{ parts: [{ type: 'image' }] }] }))
+})
+
+test('switching inside columns redraws only the role pick and clears a stale line expression', () => {
+  const { box, rng } = sandbox()
+  box.roleLinesCfg = sampleRoles()
+  const role = { ...roleOnlyModule(), lineExpressions: true, lines: [{ t: '角色A句1', exprId: 'face' }] }
+  const global = globalModule()
+  const columns = { type: 'columns', step: { kind: 'columns', options: [role, global].map(mod => ({ item: { modules: [mod] } })) } }
+  box.bubbleRenderModules([columns])
+  assert.match(box.bubbleScene.lineExpression, /id=face/)
+  assert.equal(box.rendered[0].txt, '角色A句1')
+  const first = box.rendered[1].line
+  rng.random = () => 0.4
+  box.applyRole(box.roleList[1])
+  assert.equal(box.rendered[0].txt, '角色B句2')
+  assert.strictEqual(box.rendered[1].line, first)
+  assert.ok(!box.bubbleScene.lineExpression)
+  assert.equal(box.bubbleTtlDeadline, 123456)
+})
+
+test('reminder handoff uses numeric picks and refreshes the visible and queued role lines only', () => {
+  const { box, rng } = sandbox()
+  box.roleLinesCfg = sampleRoles()
+  const make = () => ({kind: 'alert', mods: [roleOnlyModule(), globalModule()], endAt: 999})
+  const queued = make(), current = make()
+  box.whaleSysPrepare(current)
+  box.whaleSysPrepare(queued)
+  assert.deepEqual(asPlain(current.choices), [-1, 0])
+  box.whaleSysItem = current
+  box.whaleSysQueue.push(queued)
+  box.bubbleScene = { kind: current.kind, randomPicks: current.randomPicks }
+  box.bubbleRenderModules(current.mods)
+  rng.random = () => 0.99
+  box.applyRole(box.roleList[1])
+  assert.equal(box.rendered[0].txt, '角色B句2')
+  for (const item of [current, queued]) {
+    assert.deepEqual(asPlain(item.choices), [-2, 0])
+    assert.equal(item.endAt, 999)
+    const restored = { ...make(), choices: item.choices.slice() }
+    rng.random = () => { throw Error('Handoff must reuse the draw') }
+    box.whaleSysPrepare(restored)
+    assert.equal(box.bubbleRowContentOf(restored.mods[0], restored).txt, '角色B句2')
+    assert.equal(box.bubbleRowContentOf(restored.mods[1], restored).txt, '全局句1')
+  }
+})
+
+test('reloading an unchanged pool does not redraw the current sentence', async () => {
   const { box } = sandbox()
   box.roleLinesCfg = sampleRoles()
-  box.bubbleLiveMods = [globalModule('role')]
-  box.bubbleRenderModules = () => { throw new Error('render failed') }
-  assert.throws(() => box.roleLinesRefreshVisible(), /render failed/)
-  assert.equal(box.roleLinesPreserveGlobal, false)
+  box.bubbleRenderModules([roleOnlyModule()])
+  box.fetch = async () => ({ json: async () => ({ ok: true, ...sampleRoles() }) })
+  box.loadRoleLines()
+  await flush()
+  assert.equal(box.renderCount, 1)
+  assert.equal(box.rendered[0].txt, '角色A句1')
 })
 
 test('legacy kind=random scenes keep their original global path', () => {
@@ -709,7 +797,8 @@ test('legacy kind=random scenes keep their original global path', () => {
   box.roleLinesCfg = sampleRoles()
   box.bubbleSeq = [{ kind: 'random' }]; box.bubbleSeqIdx = 0
   box.bubbleShowSeqNext()
-  assert.deepEqual(box.legacyRendered, ['旧全局句1'])
+  assert.equal(box.rendered[0].txt, '全局句1')
+  assert.equal(box.bubbleLiveMods[0].randomSource, undefined)
   assert.deepEqual(asPlain(box.opened), { kind: 'random', ttlMs: 5000 })
   assert.equal(box.bubbleSeqIdx, 1)
 })
