@@ -12810,7 +12810,7 @@ function renderBubblePal() {
     { key: 'nextpeak', label: '时段倒计时', pin: true, cb: function () { bubbleModuleAdd({ type: 'peak', size: 6, bold: true, peakStyle: 'count', peakColor: '#e0433f', offColor: '#2fa24c', tpl: '{countdown}' }) } },
     // v768：对话名模块（内容 = 当前对话标题；「保留长度」可在模块编辑器里改）
     { key: 'session', label: '对话名', pin: true, cb: function () { bubbleModuleAdd({ type: 'session', size: 4, bold: true, tpl: '{session}', len: WAIT_SESSION_MAX }) } },
-    { key: 'random', label: '随机语句/图片', cb: function () { bubbleModuleAdd(bubbleCloneModule(bubbleDefaultSecondModules()[0])) } },
+    { key: 'random', label: '随机语句/图片', cb: function () { bubbleModuleAdd(bubbleNewRandomModule()) } },
     {key:'subscription',label:'额度订阅',cb:function () { bubbleModuleAdd(newSubscriptionModule()) }},
     {key:'token',label:'token以及用量',cb:function () { bubbleModuleAdd(newTokenModule()) }},
     { key: 'link', label: '超链接', cb: function () { bubbleModuleAdd(bubblePaletteModule('link')) } },
@@ -13182,7 +13182,7 @@ function bubblePaletteModule(key) {
   }
   if (key === 'token') return newTokenModule()
   if (key === 'subscription') return newSubscriptionModule()
-  if (key === 'random') return bubbleCloneModule(bubbleDefaultSecondModules()[0])
+  if (key === 'random') return bubbleNewRandomModule()
   if (typeof key === 'string' && key.indexOf('lib:') === 0) {
     var lb = bubbleLibById(key.slice(4))
     return lb ? bubbleCloneModule(lb.module) : null
@@ -13569,6 +13569,12 @@ var bubbleTitle = document.createElement('div')
 bubbleTitle.className = 'dshwv-bubtitle'
 bubbleTitle.textContent = '自定义泡泡'
 bubbleCard.appendChild(bubbleTitle)
+var roleLinesEntry = document.createElement('button')
+roleLinesEntry.type = 'button'
+roleLinesEntry.className = 'dshwv-addline'
+roleLinesEntry.textContent = '当前角色台词'
+roleLinesEntry.addEventListener('click', function () { openRoleLinesEditor() })
+bubbleCard.appendChild(roleLinesEntry)
 // 首次点击(固定一项)
 var bubbleSecFirst = document.createElement('div')
 bubbleSecFirst.className = 'dshwv-bubsec dshwv-bubsec-first'
@@ -14428,6 +14434,7 @@ function visibleTopZ() {
   var getters = [
     function () { return bubbleMask }, function () { return bubbleItemMask },
     function () { return moduleMask }, function () { return moduleNamePromptMask },
+    function () { return roleLinesMask },
     function () { return cropMask }, function () { return gifMask },
     function () { return audioCropMask }, function () { return audioEditMask },
     function () { return resMaskEl }, function () { return confirmMask },
@@ -14814,6 +14821,7 @@ function randomParts(line) {
 function randomImgUrl(id) { return dshwUrl('bubble-img.png?id=' + encodeURIComponent(id)) }
 function randomPoolValid(mod) {
   if (!mod || mod.type !== 'random') return true
+  if (mod.randomSource === 'role' && Array.isArray(mod.lines) && !mod.lines.length) return true
   return mod.lines && mod.lines.length && mod.lines.every(function (line) {
     var parts = randomParts(line)
     return parts.some(function (p) { return p && p.type !== 'break' }) && parts.every(function (part) {
@@ -15264,6 +15272,7 @@ function renderModuleEditor() {
     tsel.addEventListener('change', function () {
       m.type = tsel.value
       if (m.type === 'random' && !Array.isArray(m.lines)) m.lines = []
+      if (m.type === 'random' && m.randomSource === undefined) m.randomSource = 'role'
       if (m.type === 'random' && m.bold === undefined) m.bold = true // 随机语句默认加粗
       if (m.type === 'text' && m.bold === undefined) m.bold = true // 文本模块默认加粗
       if (m.type === 'image' && !m.imgId) m.imgId = ''
@@ -15334,6 +15343,35 @@ function renderModuleEditor() {
     ti.addEventListener('input', function () { m.text = ti.value || ' ' })
     moduleBodyEl.appendChild(ti)
   } else if (m.type === 'random') {
+    var sourceRow = document.createElement('div')
+    sourceRow.className = 'dshwv-audiorow'
+    var sourceLabel = document.createElement('span')
+    sourceLabel.textContent = '语句来源'
+    sourceRow.appendChild(sourceLabel)
+    var sourceSelect = document.createElement('select')
+    sourceSelect.className = 'dshwv-sound'
+    sourceSelect.setAttribute('aria-label', '语句来源')
+    ;[['global', '全局语句'], ['role', '当前角色']].forEach(function (it) {
+      var option = document.createElement('option')
+      option.value = it[0]
+      option.textContent = it[1]
+      sourceSelect.appendChild(option)
+    })
+    sourceSelect.value = m.randomSource === 'role' ? 'role' : 'global'
+    sourceSelect.addEventListener('change', function () { m.randomSource = sourceSelect.value })
+    sourceRow.appendChild(sourceSelect)
+    dshwCustSel(sourceSelect)
+    var editRoleLines = document.createElement('button')
+    editRoleLines.type = 'button'
+    editRoleLines.className = 'dshwv-bubmini'
+    editRoleLines.textContent = '角色台词'
+    editRoleLines.addEventListener('click', function () { openRoleLinesEditor() })
+    sourceRow.appendChild(editRoleLines)
+    moduleBodyEl.appendChild(sourceRow)
+    var sourceHint = document.createElement('div')
+    sourceHint.className = 'dshwv-bubsec'
+    sourceHint.textContent = '角色台词有效时，与以下语句合并去重，每句权重都为 1。以下权重仅在全局来源或没有有效角色台词时生效。'
+    moduleBodyEl.appendChild(sourceHint)
     // 表头:权重 | 内容 | 操作
     randomPoolEditor(m, moduleBodyEl)
   } else if (m.type === 'image') {
@@ -21207,17 +21245,10 @@ function randomSentenceText(text, mods) {
   })
 }
 function bubbleModuleText(m, avoidIdx) {
-  var t = m.text || ''
-  if (m.type === 'random' && Array.isArray(m.lines)) {
-    var idx = bubblePickLine(m.lines, avoidIdx)
-    var ln = m.lines[idx]
-    if (ln) {
-      m._lastPick = idx
-      return randomParts(ln).map(function (p) { return p.type === 'break' ? '\n' : randomSentenceText(p.t) }).join('')
-    }
-    return ''
-  }
-  return t
+  if (m.type !== 'random') return m.text || ''
+  var content = bubbleRandomContent(m, avoidIdx)
+  if (!content.line) return content.txt
+  return randomParts(content.line).map(function (p) { return p.type === 'break' ? '\n' : randomSentenceText(p.t) }).join('')
 }
 // —— 下个时段倒计时模块:按“工作日9-12/14-18为高峰,周末全天谷价”推算下一时段切换 ——
 // v746：法定节假日同样全天谷价。前端无法自己知道放假安排，节假日清单由宿主随余额接口下发
@@ -21472,19 +21503,13 @@ function bubbleRowContentOf(mod, scene) {
     var pw = bubblePeakText(mod)
     return { txt: bubbleContentText(mod, pw), line: null }
   }
-  if (mod.type === 'random' && Array.isArray(mod.lines)) {
-    var picks = scene && (scene.randomPicks || (scene.randomPicks = new WeakMap()))
-    var pi = picks && picks.has(mod) ? picks.get(mod) : bubblePickLine(mod.lines, mod._lastPick)
-    if (picks && pi != null) picks.set(mod,pi)
-    if (pi !== null && pi !== undefined && mod.lines[pi]) {
-      mod._lastPick = pi
-      var picked = mod.lines[pi]
-      if (scene && mod.lineExpressions === true && picked.exprId && !scene.lineExpression) {
-        scene.lineExpression = randomImgUrl(picked.exprId) + (picked.exprAnimated ? '&animated=1' : '')
-      }
-      return { txt: picked.t, line: picked }
+  if (mod.type === 'random') {
+    var content = bubbleRandomContent(mod, mod._lastPick, scene)
+    var picked = content.line
+    if (scene && mod.lineExpressions === true && picked && picked.exprId && !scene.lineExpression) {
+      scene.lineExpression = randomImgUrl(picked.exprId) + (picked.exprAnimated ? '&animated=1' : '')
     }
-    return { txt: '', line: null }
+    return content
   }
   var stat = bubbleStat(mod.type)
   if (stat) {
@@ -22276,19 +22301,22 @@ function whaleSysPrepare(item) {
   if (item.prepared) return
   if (item.kind === 'cost') item.mods = bubbleCostMods(item.amount, item.stats, item.local, item.currency, item.sessionName, item.turnUsage)
   if (item.kind === 'wait') item.mods = bubbleWaitMods(item.waitKind, item.sessionName)
+  whaleSysPickLines(item)
+  item.prepared = true
+}
+function whaleSysPickLines(item) {
   var index = 0
   ;(item.mods || []).forEach(function (mod) {
     if (!mod || mod.type !== 'random' || !Array.isArray(mod.lines)) return
     var choices = item.choices || (item.choices = [])
     var choice = choices[index]
-    if (Number.isInteger(choice) && mod.lines[choice]) {
+    if (Number.isInteger(choice) && (mod.lines[choice] || (choice < 0 && mod.randomSource === 'role'))) {
       if (!item.randomPicks) item.randomPicks = new WeakMap()
       item.randomPicks.set(mod, choice)
     }
     bubbleRowContentOf(mod, item)
     choices[index++] = item.randomPicks.get(mod)
   })
-  item.prepared = true
 }
 function whaleSysOpenItem(item) {
   whaleSysPrepare(item)
@@ -25324,6 +25352,267 @@ function onRoleImgLoad() {
     if (!comboExprImg && typeof roleEntryCancel === 'function' && roleEntryCancel.ready) roleEntryCancel.ready()
   } catch (err) {}
 }
+// —— 角色独立台词：独立配置、抽取与编辑；不改旧模块的全局来源 ——
+var ROLE_LINES_URL = dshwUrl('role-lines.json')
+var ROLE_LINES_REV_KEY = 'dshw-role-lines-revision'
+var roleLinesCfg = { version: 1, enabled: false, updatedAt: 0, roles: {} }
+var roleLinesModuleLast = new WeakMap()
+var roleLinesMask = null
+var roleLinesTextEl = null
+var roleLinesEnabledEl = null
+var roleLinesStatusEl = null
+var roleLinesSaveBtn = null
+var roleLinesCancelBtn = null
+var roleLinesEditorId = 'default'
+var roleLinesEditorVersion = 0
+function roleLinesCurrentId() {
+  return currentRole && currentRole.id || 'default'
+}
+function roleLinesPool(id) {
+  if (!roleLinesCfg || roleLinesCfg.enabled !== true) return null
+  id = id || roleLinesCurrentId()
+  var roles = roleLinesCfg.roles || {}
+  var entry = Object.prototype.hasOwnProperty.call(roles, id) ? roles[id] : null
+  if (!entry || !Array.isArray(entry.lines)) return null
+  var pool = new Set()
+  entry.lines.forEach(function (ln) {
+    var text = ln && typeof ln.text === 'string' ? ln.text.trim() : ''
+    if (text && Array.from(text).length <= 200) pool.add(text)
+  })
+  return pool.size ? Array.from(pool) : null
+}
+// 纯文本按整条内容去重。带图片的条目保留原顺序和所有图文片段。
+function roleLinesMixedContent(mod, picks) {
+  var rolePool = roleLinesPool()
+  if (!rolePool) return null
+  var lines = Array.isArray(mod.lines) ? mod.lines : []
+  // 沿用场景和桌面交接的数字下标。负数表示角色池的第 -n-1 项，不传台词正文。
+  var indices = new Map()
+  rolePool.forEach(function (text, i) { indices.set(text, -i - 1) })
+  lines.forEach(function (line, i) {
+    if (!line) return
+    var parts = randomParts(line)
+    if (parts.some(function (p) { return p.type === 'image' && p.imgId })) {
+      indices.set(i, i)
+      return
+    }
+    var key = parts.map(function (p) { return p.type === 'break' ? '\n' : p.t }).join('').trim()
+    if (key && (!indices.has(key) || indices.get(key) < 0)) indices.set(key, i)
+  })
+  var id = roleLinesCurrentId()
+  var memory = roleLinesModuleLast.get(mod)
+  if (!memory) { memory = Object.create(null); roleLinesModuleLast.set(mod, memory) }
+  var keys = Array.from(indices.keys())
+  var cached = picks && picks.get(mod)
+  var key = cached == null ? undefined : keys.find(function (k) { return indices.get(k) === cached })
+  if (key === undefined) {
+    if (keys.length > 1) keys = keys.filter(function (k) { return k !== memory[id] })
+    key = keys[Math.floor(Math.random() * keys.length)]
+  }
+  memory[id] = key
+  var idx = indices.get(key)
+  if (picks) picks.set(mod, idx)
+  if (idx < 0) return { txt: rolePool[-idx - 1], line: null }
+  mod._lastPick = idx
+  return { txt: lines[idx].t, line: lines[idx] }
+}
+function bubbleRandomContent(mod, avoidIdx, scene) {
+  var picks = scene && (scene.randomPicks || (scene.randomPicks = new WeakMap()))
+  var mixed = mod.randomSource === 'role' ? roleLinesMixedContent(mod, picks) : null
+  if (mixed) return mixed
+  var lines = Array.isArray(mod.lines) ? mod.lines : []
+  var idx = picks && picks.get(mod)
+  if (idx == null || !lines[idx]) idx = bubblePickLine(lines, avoidIdx)
+  if (!lines[idx]) return { txt: Array.isArray(mod.lines) ? '' : (mod.text || ''), line: null }
+  if (picks) picks.set(mod, idx)
+  mod._lastPick = idx
+  return { txt: lines[idx].t, line: lines[idx] }
+}
+function bubbleNewRandomModule() {
+  var mod = bubbleCloneModule(bubbleDefaultSecondModules()[0])
+  mod.randomSource = 'role'
+  return mod
+}
+function roleLinesInvalidate(mods, scene) {
+  var changed = false
+  ;(mods || []).forEach(function (mod) {
+    if (!mod) return
+    if (mod.type === 'columns') {
+      bubbleChoiceOptions(mod.step).forEach(function (opt) {
+        if (opt.item && roleLinesInvalidate(opt.item.modules, scene)) changed = true
+      })
+    } else if (mod.type === 'random' && mod.randomSource === 'role') {
+      if (scene.randomPicks) scene.randomPicks.delete(mod)
+      changed = true
+    }
+  })
+  if (changed) scene.lineExpression = ''
+  return changed
+}
+function roleLinesRefreshVisible(switching) {
+  // 提醒可能已经抽好语句后又被其他提醒暂时覆盖。只重算角色来源，保留原来的截止时间。
+  function refreshReminder(item) {
+    if (!item || !item.prepared || !roleLinesInvalidate(item.mods, item)) return
+    item.choices = []
+    whaleSysPickLines(item)
+    return true
+  }
+  whaleSysQueue.forEach(refreshReminder)
+  var refreshed = refreshReminder(whaleSysItem)
+  if (!bubbleShown || !bubbleScene) return
+  if (whaleSysItem && whaleSysItem.kind === bubbleScene.kind) {
+    if (!refreshed) return
+    bubbleScene.lineExpression = whaleSysItem.lineExpression
+  } else if (!roleLinesInvalidate(bubbleLiveMods, bubbleScene)) return
+  // applyRole 已调用 frameReapplyCurrent，切换时复用该次原地重绘。
+  if (!switching && bubbleLiveMods) {
+    bubbleRenderModules(bubbleLiveMods)
+    comboStatesSync()
+  }
+}
+function roleLinesApplyConfig(d) {
+  var before = roleLinesPool()
+  roleLinesCfg = { version: d.version, enabled: d.enabled === true, updatedAt: d.updatedAt, roles: d.roles }
+  if (JSON.stringify(before) !== JSON.stringify(roleLinesPool())) roleLinesRefreshVisible()
+}
+function loadRoleLines(done) {
+  fetch(ROLE_LINES_URL, { cache: 'no-store' })
+    .then(function (r) { return r.json() })
+    .then(function (d) {
+      if (!d || d.ok !== true || !d.roles || typeof d.roles !== 'object') throw new Error(d && d.error || '读取角色台词失败')
+      roleLinesApplyConfig(d)
+      if (done) done(null, roleLinesCfg)
+    })
+    .catch(function (err) { if (done) done(err) })
+}
+function roleLinesEditorStatus(text, error) {
+  roleLinesStatusEl.textContent = text || ''
+  roleLinesStatusEl.style.color = error ? '#b42318' : ''
+}
+function roleLinesEditorBusy(busy) {
+  roleLinesSaveBtn.disabled = busy
+  roleLinesCancelBtn.disabled = busy
+  roleLinesTextEl.disabled = busy
+  roleLinesEnabledEl.disabled = busy
+}
+function roleLinesEditedEntry(entry, texts) {
+  var out = JSON.parse(JSON.stringify(entry || { lines: [] }))
+  var old = Array.isArray(out.lines) ? out.lines : []
+  out.lines = texts.map(function (text, index) {
+    var match = old.find(function (line) { return line && line.text === text }) || old[index]
+    var line = match ? JSON.parse(JSON.stringify(match)) : {}
+    line.text = text
+    return line
+  })
+  return out
+}
+function roleLinesSaveEditor() {
+  var texts = roleLinesTextEl.value.split(/\r?\n/).map(function (t) { return t.trim() }).filter(Boolean)
+  if (texts.length > 500 || texts.some(function (t) { return Array.from(t).length > 200 })) {
+    roleLinesEditorStatus('每个角色最多 500 条台词，每条最多 200 字。', true)
+    return
+  }
+  var id = roleLinesEditorId
+  var enabled = roleLinesEnabledEl.checked
+  roleLinesEditorBusy(true)
+  roleLinesEditorStatus('正在保存…')
+  // 保存前重读，避免把其他窗口刚修改的角色池覆盖回旧副本。
+  loadRoleLines(function (err, latest) {
+    if (err) { roleLinesEditorBusy(false); roleLinesEditorStatus(err.message, true); return }
+    var cfg = JSON.parse(JSON.stringify(latest))
+    cfg.enabled = enabled
+    var old = Object.prototype.hasOwnProperty.call(cfg.roles, id) ? cfg.roles[id] : null
+    cfg.roles[id] = roleLinesEditedEntry(old, texts)
+    fetch(ROLE_LINES_URL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) })
+      .then(function (r) { return r.json() })
+      .then(function (d) {
+        if (!d || d.ok !== true) throw new Error(d && d.error || '保存角色台词失败')
+        roleLinesApplyConfig(d)
+        try { localStorage.setItem(ROLE_LINES_REV_KEY, String(d.updatedAt) + '-' + Math.random()) } catch (err) {}
+        roleLinesMask.style.display = 'none'
+      })
+      .catch(function (err) { roleLinesEditorStatus(err.message, true) })
+      .then(function () { roleLinesEditorBusy(false) })
+  })
+}
+function openRoleLinesEditor() {
+  if (!roleLinesMask) {
+    roleLinesMask = document.createElement('div')
+    roleLinesMask.className = 'dshwv-bubmask'
+    var card = document.createElement('div')
+    card.className = 'dshwv-bubcard'
+    card.setAttribute('role', 'dialog')
+    card.setAttribute('aria-labelledby', 'dshw-role-lines-title')
+    var title = document.createElement('div')
+    title.className = 'dshwv-bubtitle'
+    title.id = 'dshw-role-lines-title'
+    card.appendChild(title)
+    var enableLabel = document.createElement('label')
+    enableLabel.className = 'dshwv-audiorow'
+    roleLinesEnabledEl = document.createElement('input')
+    roleLinesEnabledEl.type = 'checkbox'
+    roleLinesEnabledEl.setAttribute('aria-label', '启用角色台词')
+    enableLabel.appendChild(roleLinesEnabledEl)
+    enableLabel.appendChild(document.createTextNode('启用角色台词'))
+    card.appendChild(enableLabel)
+    var help = document.createElement('div')
+    help.className = 'dshwv-bubsec'
+    help.textContent = '每行一条。与模块原有语句合并去重后，每句话权重都为 1，按总条数等概率抽取。多句时避免连续重复，只有一句时可重复。关闭或没有角色台词时使用原全局语句及权重。'
+    card.appendChild(help)
+    roleLinesTextEl = document.createElement('textarea')
+    roleLinesTextEl.rows = 10
+    roleLinesTextEl.id = 'dshw-role-lines-text'
+    roleLinesTextEl.setAttribute('aria-label', '当前角色台词')
+    roleLinesTextEl.placeholder = '每行填写一条台词（每条最多 200 字）'
+    roleLinesTextEl.style.cssText = 'width:100%;box-sizing:border-box;resize:vertical;min-height:140px;padding:8px;border:1px solid #a9b9de;border-radius:8px;font:inherit;background:#fff;color:#203170'
+    card.appendChild(roleLinesTextEl)
+    roleLinesStatusEl = document.createElement('div')
+    roleLinesStatusEl.setAttribute('role', 'status')
+    roleLinesStatusEl.style.marginTop = '8px'
+    card.appendChild(roleLinesStatusEl)
+    var buttons = document.createElement('div')
+    buttons.className = 'dshwv-bubbtns'
+    roleLinesCancelBtn = bubbleBtn('取消', 'dshwv-bubbtn-no', function () { roleLinesMask.style.display = 'none'; roleLinesEditorVersion++ })
+    roleLinesSaveBtn = bubbleBtn('保存角色台词', 'dshwv-bubbtn-ok', roleLinesSaveEditor)
+    buttons.appendChild(roleLinesCancelBtn)
+    buttons.appendChild(roleLinesSaveBtn)
+    card.appendChild(buttons)
+    roleLinesMask.appendChild(card)
+    dshwBodyAppend(roleLinesMask)
+  }
+  var id = roleLinesCurrentId()
+  roleLinesEditorId = id
+  var version = ++roleLinesEditorVersion
+  var role = roleListFindRecord(id)
+  roleLinesMask.querySelector('#dshw-role-lines-title').textContent = '角色台词 · ' + (role ? role.name : (id === 'default' ? '小鲸鱼' : id))
+  roleLinesTextEl.value = ''
+  roleLinesEnabledEl.checked = false
+  roleLinesEditorBusy(true)
+  roleLinesEditorStatus('正在读取…')
+  dshwLayerUp(roleLinesMask, 20500)
+  roleLinesMask.style.display = 'flex'
+  loadRoleLines(function (err, cfg) {
+    if (version !== roleLinesEditorVersion) return
+    if (err) {
+      roleLinesEditorStatus(err.message, true)
+      roleLinesCancelBtn.disabled = false
+      return
+    }
+    var entry = Object.prototype.hasOwnProperty.call(cfg.roles, id) ? cfg.roles[id] : null
+    roleLinesTextEl.value = entry && Array.isArray(entry.lines) ? entry.lines.map(function (l) { return l.text }).join('\n') : ''
+    roleLinesEnabledEl.checked = cfg.enabled === true
+    roleLinesEditorBusy(false)
+    roleLinesEditorStatus('台词仅保存给此角色，启用开关对所有角色生效。')
+  })
+}
+window.addEventListener('storage', function (e) {
+  if (e.key === ROLE_LINES_REV_KEY) { loadRoleLines(); return }
+  if (e.key !== 'dshw-role' || !e.newValue || e.newValue === roleLinesCurrentId()) return
+  var role = roleListFindRecord(e.newValue)
+  if (role) applyRole(role, { restore: true })
+  else loadRoles()
+})
+
 // —— 自定义角色：列表 / 选择 / 置顶 / 删除 / 组合（角色 × 泡泡框 × 偏移 × 状态表情）——
 var ROLE_URL = dshwUrl('roles.json')
 var COMBO_URL = dshwUrl('role-combo.json')
@@ -26274,6 +26563,7 @@ function applyRole(rec, opts) {
   try { sameSrc = !reload && (img.src === url) } catch (err) {}
   r.url = url
   var switched = currentRole && currentRole.id !== r.id
+  var refreshLines = switched && (roleLinesPool() || roleLinesPool(r.id))
   var entering = switched && !o.restore && !reload && !desktopAway
   var previousUrl = entering ? (img.currentSrc || img.src) : ''
   if ((switched || reload) && roleEntryCancel) roleEntryCancel(true)
@@ -26315,6 +26605,7 @@ function applyRole(rec, opts) {
   // v0.23：组合框缓存失效 + 正在显示的气泡按新角色组合的框原地重画（无气泡时清缓存让下次应用）
   // v0.24b（task-30 P1-1）：reResolve 让重画忽略旧角色的 frameAppliedId，按 currentRole.frameId 重新解析
   try { frameInvalidateApplied() } catch (err) {}
+  if (refreshLines) roleLinesRefreshVisible(true)
   try { frameReapplyCurrent({ reResolve: true }) } catch (err) {}
   if (!sameSrc || collisionChanged) { try { settle() } catch (err) {} }
   // v0.24：切换角色后按新角色的状态表情重新套用；独立音效同步重建按压音频元素；无操作计时复位
@@ -31764,6 +32055,7 @@ render()
 applySoundSet()
 setupHitTest(initRoleUrl)
 loadRoles()
+loadRoleLines()
 loadAudio()
 // 用量设置(任务结束音/预警/预算)加载,并据此初始化主菜单“任务结束”行
 var reminderUsageReady = false
@@ -31996,7 +32288,7 @@ function dshwOnSettingsChanged(ev) {
     if (has('bubble')) { try { loadBubbleCfg() } catch (err) {} }
     try { loadTokenUsage() } catch (err) {}
     if (has('api')) { try { loadApiModels(null, true) } catch (err) {} }
-    if (has('roles')) { try { loadRoles() } catch (err) {} }
+    if (has('roles')) { try { loadRoles(); loadRoleLines() } catch (err) {} }
     if (has('size') || has('general') || has('snap') || has('position') || has('all')) {
       try { dshwReloadSnapAndPos() } catch (err) {}
     }

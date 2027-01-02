@@ -3387,6 +3387,54 @@ test('#350 两个页面同时或错开轮询，每轮只播放一次并发送一
   page.kernel.unmount()
 })
 
+test('角色台词：编辑器保存当前角色，切换后分栏立即更新，保留全局内容',async()=>{
+  const roles = [{id:'default',name:'冬装'}, {id:'whale_classic',name:'普通款'}]
+  const routes = {
+    'roles.json': {ok:true,roles,active:'default'},
+    'role-lines.json': {ok:true,version:1,enabled:false,updatedAt:0,
+      roles:{whale_classic:{lines:[{text:'普通款台词'}]}}},
+  }
+  const env=createEnv({editorHooks:true,routes})
+  const fetch=env.sandbox.fetch
+  env.sandbox.fetch=async (url,init)=>{
+    if (String(url).endsWith('role-lines.json') && init?.method==='PUT') {
+      routes['role-lines.json']={...JSON.parse(init.body),ok:true,updatedAt:1}
+    }
+    return fetch(url,init)
+  }
+  const kernel=env.load()
+  kernel.mount(env.host,{force:true})
+  await flushTicks()
+  const h=env.sandbox.editorHooks
+  const click=label=>env.host.querySelectorAll('button').find(b=>b.textContent===label).click()
+  assert.equal(h.bubblePaletteModule('random').randomSource,'role')
+  let saved
+  h.openModuleEditor({type:'random',lines:[]},m=>{saved=m})
+  const source=env.host.querySelector('select[aria-label="语句来源"]')
+  assert.equal(source.value,'global')
+  source.value='role'
+  source.dispatchEvent({type:'change'})
+  click('角色台词')
+  await flushTicks()
+  assert.match(env.host.querySelector('#dshw-role-lines-title').textContent,/冬装/)
+  env.host.querySelector('#dshw-role-lines-text').value='冬装台词'
+  env.host.querySelector('input[aria-label="启用角色台词"]').checked=true
+  click('保存角色台词')
+  await flushTicks()
+  assert.equal(routes['role-lines.json'].roles.default.lines[0].text,'冬装台词')
+  h.closeModuleEditor(true)
+  assert.equal(saved.randomSource,'role')
+  const modules=[saved,{type:'random',lines:[{parts:[{type:'text',t:'固定内容'}]}]}]
+  h.show({type:'columns',step:{kind:'columns',options:modules.map(m=>({item:{modules:[m]}}))}})
+  const rows=()=>kernel.widget.getRoot().querySelectorAll('.dshwv-trow').map(r=>r.textContent)
+  assert.ok(rows().includes('冬装台词'))
+  h.applyRole(roles[1])
+  assert.ok(rows().includes('普通款台词'))
+  assert.ok(rows().includes('固定内容'))
+  assert.ok(!rows().includes('冬装台词'))
+  kernel.unmount()
+})
+
 test('随机池：拖动三种内容并保存，表情按行显示，禁用保留图片，关闭恢复角色',async()=>{
   const env=createEnv({editorHooks:true})
   const kernel=env.load()

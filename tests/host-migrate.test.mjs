@@ -42,6 +42,7 @@ const TINY_WAV = Buffer.from('RIFF0000WAVEfmt tiny-wav-bytes', 'utf8')
 const TINY_GIF = Buffer.from('GIF89a-tiny-bubble-img', 'utf8')
 
 const SEED = {
+  roleLines: { version: 1, enabled: true, updatedAt: 1, roles: { default: { lines: [{ text: '台词' }] } } },
   size: { scale: 1.35, sound: true, vol: 0.5, codexStatsOn: true, unknownSize: 'keep', nestedSize: { a: 1 } },
   usage: { settings: { taskEnd: { on: false, sel: 'frag:cost_a' }, unknownSetting: 'keep' }, events: [{ seq: 1, ts: 1 }], unknownUsage: 'keep' },
   usageArchive: { archive: [{ day: '2026-12-01' }], unknownArchive: 'keep' },
@@ -69,6 +70,7 @@ function seedLegacy(home) {
   writeJson(path.join(home, '.dshw-usage-archive.json'), SEED.usageArchive)
   writeJson(path.join(home, '.dshw-turn.json'), SEED.turn)
   writeJson(path.join(home, '.dshw-bubble.json'), SEED.bubble)
+  writeJson(path.join(home, '.dshw-role-lines.json'), SEED.roleLines)
   writeJson(path.join(home, '.dshw-api.json'), SEED.api)
   // 角色素材：role_a 已是角色文件夹（v0.25）；role_b 还是旧平铺（role_b.png / role_b__expr_press.png）
   writeJson(path.join(home, 'whale-roles', 'roles.json'), SEED.roles)
@@ -106,7 +108,7 @@ test('v0.26 迁移 v3：旧布局整树备份 + 升级 + 素材搬入 whale-widg
     assert.match(status.backupDir, /^\d{8}-\d{6}/, '备份目录时间戳命名')
     // 整树备份（旧相对结构，含素材）
     for (const rel of [
-      '.dshw-size.json', '.dshw-usage.json', '.dshw-usage-archive.json', '.dshw-turn.json', '.dshw-bubble.json', '.dshw-api.json',
+      '.dshw-size.json', '.dshw-usage.json', '.dshw-usage-archive.json', '.dshw-turn.json', '.dshw-bubble.json', '.dshw-role-lines.json', '.dshw-api.json',
       'whale-roles/roles.json', 'whale-roles/role_a/role.json', 'whale-roles/role_a/image.png', 'whale-roles/role_a/expr/press.png',
       'whale-roles/role_b.png', 'whale-roles/role_b__expr_press.png',
       'whale-audio/audio.json', 'whale-audio/audio_c1.wav',
@@ -124,7 +126,7 @@ test('v0.26 迁移 v3：旧布局整树备份 + 升级 + 素材搬入 whale-widg
 
     // 统一目录：6 配置 + 3 素材目录；旧根条目搬走
     const W = path.join(home, 'whale-widget')
-    for (const f of ['size.json', 'usage.json', 'usage-archive.json', 'turn.json', 'bubble.json', 'api.json']) {
+    for (const f of ['size.json', 'usage.json', 'usage-archive.json', 'turn.json', 'bubble.json', 'role-lines.json', 'api.json']) {
       assert.ok(fs.existsSync(path.join(W, f)), '统一配置缺少 ' + f)
     }
     assert.ok(fs.existsSync(path.join(W, 'roles', 'roles.json')), 'roles/ 索引存在')
@@ -133,7 +135,7 @@ test('v0.26 迁移 v3：旧布局整树备份 + 升级 + 素材搬入 whale-widg
     assert.ok(fs.existsSync(path.join(W, 'roles', 'role_b.png')), '旧平铺 role_b.png 也随目录搬入统一 roles/（读侧兼容）')
     assert.ok(fs.readFileSync(path.join(W, 'audio', 'audio_c1.wav')).equals(TINY_WAV), 'audio 素材搬入统一 audio/')
     assert.ok(fs.readFileSync(path.join(W, 'bubble-imgs', 'bimg_1.gif')).equals(TINY_GIF), '泡泡图搬入统一 bubble-imgs/')
-    for (const old of ['.dshw-size.json', '.dshw-usage.json', '.dshw-turn.json', '.dshw-bubble.json', '.dshw-api.json', 'whale-roles', 'whale-audio', 'whale-bubble-imgs']) {
+    for (const old of ['.dshw-size.json', '.dshw-usage.json', '.dshw-turn.json', '.dshw-bubble.json', '.dshw-role-lines.json', '.dshw-api.json', 'whale-roles', 'whale-audio', 'whale-bubble-imgs']) {
       assert.equal(fs.existsSync(path.join(home, old)), false, '旧根条目应已搬走：' + old)
     }
     // 旧残留 / 旧备份归位
@@ -152,6 +154,7 @@ test('v0.26 迁移 v3：旧布局整树备份 + 升级 + 素材搬入 whale-widg
     assert.ok(size.mods && typeof size.mods === 'object')
     assert.equal(size.scale, 1.35, '已有字段保留'); assert.equal(size.codexStatsOn, true, '旧键原值保留（不再使用）')
     assert.equal(size.unknownSize, 'keep'); assert.deepEqual(size.nestedSize, { a: 1 })
+    assert.deepEqual(readJson(path.join(W, 'role-lines.json')), SEED.roleLines)
     const bubble = readJson(path.join(W, 'bubble.json'))
     assert.equal(bubble.v, 2); assert.equal(bubble.unknownBubble, 'keep'); assert.equal(bubble.items[0].unknownItem, 'keep')
     const api = readJson(path.join(W, 'api.json'))
@@ -197,7 +200,7 @@ test('v0.26 迁移 v3：幂等 —— 再次 ensureMigrated 不再备份/不改�
     assert.equal(st1.version, 3); assert.equal(st1.status, 'done')
     // 幂等：记录统一文件内容 + 状态；再跑两次
     const before = {}
-    for (const f of ['size.json', 'usage.json', 'bubble.json', 'api.json', 'roles/roles.json', 'roles/role_a/image.png']) before[f] = fs.readFileSync(path.join(W, f))
+    for (const f of ['size.json', 'usage.json', 'bubble.json', 'role-lines.json', 'api.json', 'roles/roles.json', 'roles/role_a/image.png']) before[f] = fs.readFileSync(path.join(W, f))
     const stBefore = JSON.stringify(unwrapStatus(readMigrationStatus(home)))
     ensureMigrated(home); ensureMigrated(home)
     assert.deepEqual(listBackupDirs(home), dirs1, '重复迁移不应新建备份')
@@ -257,6 +260,7 @@ test('v0.26 rollback：恢复旧布局（旧文件/素材回根、统一数据�
     // 旧布局恢复
     assert.deepEqual(readJson(path.join(home, '.dshw-size.json')), SEED.size, 'size 恢复为迁移前内容（旧根）')
     assert.deepEqual(readJson(path.join(home, '.dshw-bubble.json')), SEED.bubble)
+    assert.deepEqual(readJson(path.join(home, '.dshw-role-lines.json')), SEED.roleLines)
     assert.deepEqual(readJson(path.join(home, '.dshw-api.json')), SEED.api)
     assert.deepEqual(readJson(path.join(home, '.dshw-usage.json')), SEED.usage)
     assert.ok(fs.readFileSync(path.join(home, 'whale-roles', 'role_a', 'image.png')).equals(TINY_PNG), '角色素材回根')
@@ -265,7 +269,7 @@ test('v0.26 rollback：恢复旧布局（旧文件/素材回根、统一数据�
     assert.ok(fs.existsSync(path.join(home, '.dshw-bubble.json.bak-2026-10-08T10-35-04-813Z')), '旧残留回根')
     assert.ok(fs.existsSync(path.join(home, 'whale-roles-backup-old', 'roles.json')), 'whale-roles-backup 回根')
     // 统一数据清除，但 backup/ 与 migration.json 保留
-    for (const f of ['size.json', 'usage.json', 'usage-archive.json', 'turn.json', 'bubble.json', 'api.json', 'roles', 'audio', 'bubble-imgs']) {
+    for (const f of ['size.json', 'usage.json', 'usage-archive.json', 'turn.json', 'bubble.json', 'role-lines.json', 'api.json', 'roles', 'audio', 'bubble-imgs']) {
       assert.equal(fs.existsSync(path.join(W, f)), false, '统一数据应清除：' + f)
     }
     assert.equal(fs.existsSync(path.join(W, 'backup', 'legacy-files')), false, 'legacy-files 随回滚清理')

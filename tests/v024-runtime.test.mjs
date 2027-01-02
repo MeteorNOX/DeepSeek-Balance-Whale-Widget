@@ -1611,7 +1611,8 @@ test('切入从旧表情出发，动画与主图均就绪后只匹配最新状�
     style:{}, setAttribute(){}, appendChild(){}, naturalWidth:610, complete:true,
     getContext() { return {drawImage(image){ frames.push(image.src) }} }
   })
-  const ctx = makeVm(['applyRole','startRoleEntry','onRoleImgLoad','comboExprApply'], {
+  const ctx = makeVm(['roleLinesPool','applyRole','startRoleEntry','onRoleImgLoad','comboExprApply'], {
+    roleLinesCfg: { enabled: false },
     img, document:{createElement:el}, window:{whalePet:true,dispatchEvent(){}}, CustomEvent:function(){},
     body:{classList:{add(){},remove(){}}, insertBefore(){}, animate(){}, clientWidth:100, clientHeight:100},
     ...timers, currentRole:{id:'old'}, roleNormRecord:r=>r, desktopAway:false,

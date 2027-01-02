@@ -2155,7 +2155,7 @@ test('combo v0.24b P1-1: applyRole 后正在显示的气泡按新组合重解析
     roleUrl: (id) => '/base/role-image.png?id=' + encodeURIComponent(id),
     img: { src: '', complete: false, naturalWidth: 0, naturalHeight: 0 },
     roleBox: { w: 610, h: 610 }, ROLE_BOX_MAX: 610,
-    desktopAway:false, roleEntryCancel:null, startRoleEntry(){},
+    roleLinesCfg: { enabled: false }, desktopAway:false, roleEntryCancel:null, startRoleEntry(){},
     pressSpring: null, currentRole: { id: 'default', frameId: '', bx: null, by: null },
     COMBO_PARTICLE_DENSITY_DEFAULT: 3, COMBO_PARTICLE_COUNT_DEFAULT: 10, COMBO_PARTICLE_COUNT_MAX: 24,
     hitReady: false, hitFailed: false,
@@ -2178,7 +2178,7 @@ test('combo v0.24b P1-1: applyRole 后正在显示的气泡按新组合重解析
   vm.runInContext([
     extractFunction('comboParticleNormDensity'), extractFunction('comboParticleNormCount'),
     extractFunction('roleNormRecord'),
-    extractFunction('applyRole'), extractFunction('frameInvalidateApplied'),
+    extractFunction('roleLinesPool'), extractFunction('applyRole'), extractFunction('frameInvalidateApplied'),
     extractFunction('frameReapplyCurrent'), extractFunction('resolveFrameForStep')
   ].join('\n'), ctx)
   resolveFn = ctx.resolveFrameForStep

@@ -20,7 +20,7 @@
   "icon": "./icon.png",
   "scripts": {
     "test": "node tests/run.mjs",
-    "check": "node --check lib/index.js && node --check lib/ledger-store.mjs && node --check lib/config.mjs && node --check lib/migrate.mjs && node --check lib/custom-http.mjs && node --check assets/whale-client.js && node --check assets/whale-widget.js && node --check assets/whale-mods.js"
+    "check": "node --check lib/index.js && node --check lib/ledger-store.mjs && node --check lib/config.mjs && node --check lib/role-lines.mjs && node --check lib/migrate.mjs && node --check lib/custom-http.mjs && node --check assets/whale-client.js && node --check assets/whale-widget.js && node --check assets/whale-mods.js"
   },
   "files": [
     "lib",
@@ -29,6 +29,7 @@
     "icon.png",
     "cordis.patch.yml",
     "README.md",
+    "ROLE-LINES.md",
     "docs/whale-preview.png",
     "docs/readme/*.png",
     "PROVENANCE.md",
@@ -117,6 +118,16 @@
         "label": {
           "zh": "自定义泡泡与模块",
           "en": "Custom bubbles and modules"
+        }
+      },
+      {
+        "id": "whale-role-lines",
+        "root": "dshHome",
+        "path": "whale-widget/role-lines.json",
+        "role": "config",
+        "label": {
+          "zh": "角色独立台词",
+          "en": "Character dialogue"
         }
       },
       {

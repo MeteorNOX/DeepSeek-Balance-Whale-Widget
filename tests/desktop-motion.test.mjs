@@ -384,7 +384,8 @@ test('桌面服务：先松手、后松手、连续交接隔离，重启定位�
   let env,host,proc
   const selected=[]
   function boot() {
-    host=desktopSupervisor({placementFile,selectRole:id=>{selected.push(id);return true},resolveElectron:()=> 'mock-electron',
+    const routes=new Map([['/dsh-whale/role-lines.json',(_,res)=>res.end(JSON.stringify({ok:true,enabled:true}))]])
+    host=desktopSupervisor({routes,placementFile,selectRole:id=>{selected.push(id);return true},resolveElectron:()=> 'mock-electron',
       readSize:()=>({mods:{enabled:{'desktop-mode':true}}}),
       launch(_exe,_args,opts) {
         env=opts.env
@@ -414,6 +415,10 @@ test('桌面服务：先松手、后松手、连续交接隔离，重启定位�
     boot()
     assert.equal((await call('status')).resume,false)
     await call('start',{handoff:true,dropId:'A',role:'fox'})
+    assert.equal((await pet('/dsh-whale/role-lines.json')).enabled,true)
+    const write=await fetch('http://127.0.0.1:'+env.WHALE_PORT+'/dsh-whale/role-lines.json',{
+      method:'PUT',headers:{Authorization:'Bearer '+env.WHALE_SESSION},signal:AbortSignal.timeout(3000)})
+    assert.equal(write.status,405)
     await call('drop',{dropId:'A',x:-1253,y:208})
     await call('drop',{dropId:'A',x:999,y:999})
     assert.deepEqual(await pet('/drop'),{x:-1253,y:208})

@@ -813,7 +813,7 @@ test('泡泡浮窗取消恢复字段，删除仅触发移除，保存及外部�
 })
 
 test('随机语句/图片换行保留图文顺序，只有换行不可保存', () => {
-  const ctx = runVm(['randomPoolValid','randomParts','bubbleModuleText','bubblePickLine'].map(n=>extractFunction(n)), {
+  const ctx = runVm(['randomPoolValid','randomParts','bubbleRandomContent','bubbleModuleText','bubblePickLine'].map(n=>extractFunction(n)), {
     randomSentenceText:t=>t || '',
   })
   const parts = [{type:'break'}]
@@ -827,7 +827,7 @@ test('随机语句/图片换行保留图文顺序，只有换行不可保存', (
 
 test('随机语句按整条权重抽取，同一次展示重绘保持图文不变，兼容旧文本样式', () => {
   let draw = 0.8
-  const ctx = runVm(['randomParts','randomPoolValid','bubblePickLine','bubbleRowContentOf'].map(n => extractFunction(n)), {
+  const ctx = runVm(['randomParts','randomPoolValid','bubblePickLine','bubbleRandomContent','bubbleRowContentOf'].map(n => extractFunction(n)), {
     Math: {max:Math.max,random:()=>draw},
   })
   const line = {w:3,parts:[{type:'image',imgId:'pic'}, {type:'text',t:'hello'}]}
@@ -1203,6 +1203,7 @@ test('wait 运行时：waitEventTtlMs 被 whaleSysOpenItem / whaleSysPush / show
      function whaleSysQueueInsert(item){ whaleSysQueue.push(item); return 0 } function whaleSysTick(){}`,
     // waitEventTtlMs 现在会夹到 BUBBLE_TTL_MAX_MS；必须把该常量注入 vm，否则 ReferenceError 被 catch 吞成 0
     `${extractVarDecl('BUBBLE_TTL_MAX_MS')};`,
+    extractFunction('whaleSysPickLines'),
     extractFunction('whaleSysPrepare'),
     extractFunction('whaleSysOpenItem'),
     extractFunction('whaleSysPush'),
